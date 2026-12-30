@@ -35,7 +35,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 
 ## Modeling workflow
 
-1. **Dataset selection:** upload CSV/XLSX or reuse the current project's dataset. There are no built-in sample choices. Files in `data/` can still be uploaded manually.
+1. **Dataset selection:** choose the built-in e-retailer dataset from Lecture 3, upload CSV/XLSX, or reuse the current project's dataset. The question mark next to the built-in dataset shows its columns and source. Other files in `data/` can be uploaded manually.
 2. **Split & evaluation:** choose the target/task, validation-set evaluation or cross-validation, and random or sequential splitting. Reserve an untouched final test in both modes. Random splits can optionally keep entity groups separate.
 3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
 4. **Preprocessing:** set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
@@ -114,6 +114,7 @@ Lagged models use prepared inputs for both explanations to preserve time and ID 
 
 ## Teaching datasets
 
+- `data/eretailer_sales.csv`: weekly e-retailer sales used in Lecture 3 (4,400 rows), available directly in **Dataset selection**. See the [source and reference](data/README.md#e-retailer-sales-lecture-3).
 - `data/regression_shipments.csv`: required shipping-cost regression dataset (900 rows).
 - `data/classification_shipments.csv`: required late-delivery classification dataset (900 rows from the same simulation).
 - `data/teaching_shipments.csv`: combined historical source, seed 2026.

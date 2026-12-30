@@ -6,7 +6,7 @@ ModelPractice is a Streamlit app for learning regression and classification with
 
 ## Try a first project
 
-1. **Choose a prediction problem.** Create a project and upload a CSV or Excel file. To try the [simulated shipments dataset](data/regression_shipments.csv), select `shipping_cost` as the target and **Regression** as the task.
+1. **Choose a prediction problem.** Create a project, then choose the built-in [e-retailer sales dataset](data/README.md#e-retailer-sales-lecture-3) from Lecture 3 or upload a CSV or Excel file. To try the [simulated shipments dataset](data/regression_shipments.csv), select `shipping_cost` as the target and **Regression** as the task.
 2. **Prepare the data.** Choose a random or sequential split, explore the training data, and configure missing values, scaling, and encoding for each feature. For a prediction made before shipping, exclude `observed_transit_days` because it won’t be known yet.
 3. **Compare models.** Train benchmarks and candidate models. Compare validation or cross-validation scores, then inspect residuals, SHAP feature importance, and partial dependence plots.
 4. **Test and predict.** Lock your chosen model, compare its held-out test score with earlier results, and predict for one observation or a batch.
@@ -36,4 +36,4 @@ See the [detailed guide](GUIDE.md) for local storage, feature engineering, model
 
 ## License
 
-The [MIT License](LICENSE) covers the original code and documentation. The university logo is excluded. [Inter](static/Inter-LICENSE.txt) and other third-party components retain their own licenses.
+The [MIT License](LICENSE) covers the original code and documentation. The university logo and the [e-retailer sales dataset](data/README.md#e-retailer-sales-lecture-3) are excluded. [Inter](static/Inter-LICENSE.txt) and other third-party components retain their own licenses.

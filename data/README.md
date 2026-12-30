@@ -1,5 +1,15 @@
 # Datasets
 
+## E-retailer sales (Lecture 3)
+
+`eretailer_sales.csv` is the dataset used in Lecture 3, and the app offers it as a built-in choice. It has 4,400 rows: the weekly sales of 44 products (SKUs) of an online retailer of tech gadgets over 100 weeks, from October 2016 to September 2018. Rows are sorted by product, then by week. For a sequential split over time, sort by `week` in the app.
+
+Columns: `week`, `sku`, `weekly_sales`, `feat_main_page`, `color` (10 missing values), `price`, `vendor`, `functionality`, `weekly_revenue`.
+
+Source: the raw dataset on the [Demand Prediction in Retail dataset page](https://demandprediction.github.io/dataset.html). The values are unchanged. `weekly_revenue` (`weekly_sales` × `price`) was added for this course.
+
+The authors ask users of the dataset to cite their book: Cohen, M. C., Gras, P.-E., Pentecoste, A., & Zhang, R. (2022). [*Demand Prediction in Retail: A Practical Guide to Leverage Data and Predictive Analytics*](https://doi.org/10.1007/978-3-030-85855-1). Springer Series in Supply Chain Management 14. The dataset belongs to its authors and is not covered by this repository's MIT License.
+
 ## Scikit-learn bundled datasets
 
 These CSVs contain the six datasets bundled with scikit-learn. Original feature names, numeric class codes, row order, and values are preserved, with no CSV index column, sampling, or feature removal.
