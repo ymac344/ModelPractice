@@ -191,6 +191,34 @@ def test_upload_drives_schema_and_new_study_resets_state():
     assert 'Balanced accuracy' in at.session_state['runs'][0]['val_metrics']
 
 
+def test_builtin_lecture_dataset():
+    from ml_lab.sample import sample_data
+    name='E-retailer sales (Lecture 3)'
+    at=uploaded_app(sample_data(80))
+    # uploaded_app stops at the split screen with an upload; go back and switch to the built-in dataset.
+    stage(at,0)
+    source=next(r for r in at.radio if r.label=='Data source')
+    assert source.options==[name,'Upload CSV or Excel','Current project dataset']
+    assert source.value=='Current project dataset'
+    source.set_value(name).run();healthy(at)
+    about=' '.join(m.value for m in at.markdown)
+    assert 'https://demandprediction.github.io/dataset.html' in about and 'Cohen' in about
+    assert [m.value for m in at.metric]==['4,400','9','10']
+    click(at,'Use dataset & configure evaluation')
+    data=at.session_state['selected_data']
+    assert at.session_state['selected_source']==name
+    assert list(data.columns)==['week','sku','weekly_sales','feat_main_page','color','price','vendor','functionality','weekly_revenue']
+    assert (data.weekly_revenue-data.weekly_sales*data.price).abs().max()<.01
+    next(r for r in at.radio if r.label=='Row split strategy').set_value('Sequential').run()
+    at.multiselect(key='split_sort_columns').set_value(['week']).run()
+    at.selectbox(key='split_target').set_value('weekly_sales').run()
+    click(at,'Create study')
+    study=at.session_state['study']
+    weeks=[study['data'].iloc[study[part]].week for part in ('train','val','test')]
+    assert [len(w) for w in weeks]==[2640,880,880]
+    assert weeks[0].max()<weeks[1].min() and weeks[1].max()<weeks[2].min()
+
+
 def test_eda_colored_pairs_and_suggestions():
     from sklearn.datasets import load_iris
     at=uploaded_app(load_iris(as_frame=True).frame)

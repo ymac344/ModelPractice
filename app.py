@@ -32,6 +32,23 @@ from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
 
 ROOT=Path(__file__).parent
+UPLOAD='Upload CSV or Excel'
+CURRENT='Current project dataset'
+# Built-in datasets: file in data/, one-line caption, and the text behind the question mark.
+DATASETS={
+    'E-retailer sales (Lecture 3)':('eretailer_sales.csv',
+        'Weekly sales of 44 products over 100 weeks. The lecture predicts `weekly_sales`.',
+        '''**E-retailer sales (Lecture 3)**
+
+Weekly sales of 44 products (SKUs) of an online retailer of tech gadgets, from October 2016 to September 2018. \
+There are 4,400 rows, one per product and week, sorted by product and then by week.
+
+- **Columns:** `week`, `sku`, `weekly_sales` (units), `feat_main_page` (whether the product was featured on the main page), \
+`color`, `price`, `vendor`, `functionality` (product category), `weekly_revenue` (`weekly_sales` × `price`, added for this course)
+- **Source:** [Demand Prediction in Retail: dataset page](https://demandprediction.github.io/dataset.html), raw dataset
+- **Reference:** Cohen, M. C., Gras, P.-E., Pentecoste, A., & Zhang, R. (2022). [*Demand Prediction in Retail: A Practical \
+Guide to Leverage Data and Predictive Analytics*](https://doi.org/10.1007/978-3-030-85855-1). Springer Series in Supply Chain Management 14.'''),
+}
 st.set_page_config(page_title='ModelPractice',page_icon=':material/monitoring:',layout='wide')
 st.html(STYLES)
 st.html(BANNER)
@@ -128,14 +145,25 @@ if S.get('_restored_seal'):
 def dataset_page():
     st.header('1 · Select a dataset')
     teach('Choose what you will predict and <b>when</b> the prediction is made. Reserve validation and test rows before exploring feature relationships.')
-    sources=['Upload CSV or Excel']
-    if S.get('selected_data') is not None or S.get('source_data') is not None:sources.insert(0,'Current project dataset')
-    source=st.radio('Data source',sources,horizontal=True,key='data_source',help='Upload a new file or reuse the dataset already selected for this project.')
+    sources=[*DATASETS,UPLOAD]
+    if S.get('selected_data') is not None or S.get('source_data') is not None:sources.append(CURRENT)
+    with st.container(key='datasets'):
+        # The question marks line up with the options: STYLES gives both the same row height.
+        options,information=st.columns([6,1],gap='small')
+        source=options.radio('Data source',sources,index=len(sources)-1,key='data_source',
+                             help='Choose a built-in dataset, upload a new file or reuse the dataset already selected for this project.')
+        for i,(name,(_,_,about)) in enumerate(DATASETS.items()):
+            with information.popover('',icon=':material/help:',type='tertiary',help=f'About {name}',key=f'about_dataset_{i}'):
+                st.markdown(about)
     df=None;label=source
-    if source=='Current project dataset':
+    if source==CURRENT:
         df=S.get('selected_data')
         if df is None:df=S.source_data
         label=S.get('selected_source','Project dataset')
+    elif source in DATASETS:
+        filename,caption,_=DATASETS[source]
+        df=read_table((ROOT/'data'/filename).read_bytes(),filename)
+        st.caption(caption)
     else:
         uploaded=st.file_uploader('Dataset file',type=['csv','xlsx'],key='source_file',help='UTF-8 comma-separated CSV or the first worksheet of an XLSX workbook. Up to 10,000 rows / 60 columns / 20 MB.')
         st.caption('Upload a table with one observation per row, predictor columns, and a target to learn. At least 40 labeled rows are required; classification supports 2–20 classes.')
