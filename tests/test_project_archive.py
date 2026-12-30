@@ -165,3 +165,9 @@ def test_sequential_order_round_trip():
             raw = pd.read_csv(z.open(f"data/raw/{name}.csv"))
             np.testing.assert_array_equal(raw["study_row"], study[key])
             np.testing.assert_array_equal(restored["study"][key], study[key])
+
+
+def test_format_accepts_projects_saved_before_the_app_was_renamed():
+    from ml_lab.portable import FORMAT
+
+    assert FORMAT == "ModelPractice-1"

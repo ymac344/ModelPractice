@@ -1,8 +1,8 @@
-# ModelPractice
+# MLPractice
 
-ModelPractice is a Streamlit app for learning regression and classification without writing code. It was developed for **OMG411 Supply Chain Analytics** at the University of Rochester’s Simon Business School.
+MLPractice is a Streamlit app for learning regression and classification without writing code. It was developed for **OMG411 Supply Chain Analytics** at the University of Rochester’s Simon Business School.
 
-**[Launch ModelPractice on Streamlit](https://modelpractice.streamlit.app/)**
+**[Launch MLPractice on Streamlit](https://practice-ml.streamlit.app/)**
 
 ## Try a first project
 
