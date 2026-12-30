@@ -87,7 +87,7 @@ def training_page(study,save_project,go_stage):
                     key='run_include_'+name, disabled=locked,
                     help='Include this model in the next comparison.',
                 )
-                st.markdown(f'[{cls.__name__} documentation ↗]({url})',width='content')
+                st.caption(f'[{cls.__name__} documentation ↗]({url})',width='content')
             if not include:
                 st.caption('Not included in the next comparison.')
                 continue
