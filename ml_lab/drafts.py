@@ -3,6 +3,7 @@ from ml_lab.progress import WORKFLOW, STAGES
 
 # Only editable inputs. Never restore uploads, buttons, previews or test consent.
 PREFIXES = {
+    # Project ZIPs saved before the Project details screen was removed can hold these.
     'project': ('details_name', 'details_description'),
     'split': ('split_',),
     'explore': ('eda_embedding_', 'eda_pca_', 'eda_tsne_', 'eda_umap_', 'missing_editor_', 'missing_scope',

@@ -171,3 +171,18 @@ def test_format_accepts_projects_saved_before_the_app_was_renamed():
     from ml_lab.portable import FORMAT
 
     assert FORMAT == "ModelPractice-1"
+
+
+def test_zip_saved_with_the_project_details_screen_still_loads():
+    from ml_lab.progress import available_stages, restore_progress
+
+    state = example()
+    state["completed_steps"] = ["project", "dataset", "split"]
+    state["draft_controls"]["project"] = {"details_name": "Renamed", "details_description": "Notes"}
+    payload, _ = build_archive({"name": "Renamed", "description": "Notes"}, state, [], {})
+    meta, loaded = read_project(payload)
+    assert (meta["name"], meta["description"]) == ("Renamed", "Notes")
+    loaded["project"] = meta
+    restore_progress(loaded)
+    assert loaded["completed_steps"] == ["dataset", "split"]
+    assert available_stages(loaded)[-1] == "3 · Explore"

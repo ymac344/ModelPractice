@@ -18,7 +18,6 @@ GUIDE = """MLPractice project
 
 Start with report.xlsx. It summarizes the current workflow, experiments and plots.
 Read activity.log for the complete timestamped history.
-To resume, choose Load project in MLPractice and upload this entire ZIP.
 Keep project/ intact. JSON files restore settings and data. PNG files preserve previous charts.
 Saved scores are retained. Models are refitted from their recorded settings.
 
@@ -75,8 +74,8 @@ def prepare(state):
     return settings, raw, processed
 
 
-def build_archive(project, state, activity, plots):
-    data = BytesIO()
+def collect(state, plots):
+    """Prepared data and rendered plots. Problems become notes instead of stopping the export."""
     settings, raw, processed = ({}, {}, {})
     notes = []
     if state.get("study"):
@@ -96,6 +95,18 @@ def build_archive(project, state, activity, plots):
     except Exception as error:
         images = []
         notes.append("Plot images unavailable. Check Chrome or Chromium on the server. " + str(error)[:220])
+    return settings, raw, processed, images, notes
+
+
+def build_report(project, state, activity, plots, session):
+    """The Excel file behind Export results."""
+    settings, raw, processed, images, notes = collect(state, plots)
+    return report(project, state, settings, raw, processed, images, activity, session, notes)
+
+
+def build_archive(project, state, activity, plots):
+    data = BytesIO()
+    settings, raw, processed, images, notes = collect(state, plots)
     prior = {key: b64decode(value) for key, value in state.get("archived_plots", {}).items()}
     prior.update(images)
     images = list(prior.items())

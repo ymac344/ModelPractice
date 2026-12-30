@@ -21,19 +21,22 @@ from ml_lab.artifacts import manifest, predict_batch
 from ml_lab.graph_ui import graph_builder
 from ml_lab.feature_ui import feature_editor
 from ml_lab.inspection import explain_model
+from ml_lab.export_ui import export_controls
+from ml_lab.session import start_session
 from ml_lab.training_ui import training_page, inspection_page
-from ml_lab.export_ui import archive_controls
 from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
-from ml_lab.project_ui import repository_page, save_project, save_indicator, sidebar_time
+from ml_lab.project_ui import saved_projects, ensure_project, save_project, save_indicator, sidebar_time
 from ml_lab.missing import replace_markers, apply_study_markers
 from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
 
 ROOT=Path(__file__).parent
 UPLOAD='Upload CSV or Excel'
-CURRENT='Current project dataset'
+CURRENT='Current dataset'
+# Set only when the app runs on one's own computer. Then projects are kept on disk and can be reopened.
+LOCAL=bool(os.environ.get('ML_LAB_PROJECTS_DIR'))
 # Built-in datasets: file in data/, one-line caption, and the text behind the question mark.
 DATASETS={
     'E-retailer sales (Lecture 3)':('eretailer_sales.csv',
@@ -56,12 +59,12 @@ st.html(BANNER)
 for k,v in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'single_result':None,'study_number':0,'project':None}.items():
     if k not in st.session_state:st.session_state[k]=v
 S=st.session_state
-if not os.environ.get("ML_LAB_PROJECTS_DIR"):
-    st.caption("Projects are temporary and private to this session. Use public or synthetic data only. Download your project ZIP before leaving or refreshing.")
+start_session(S)
+if not LOCAL:
+    st.caption("**Refreshing or closing this page clears your work.** Export your results first to keep a copy. Your data and results are private to this session. Use public or synthetic data only.")
 if 'completed_steps' not in S:S.completed_steps=inferred_progress(S)
 if '_next_stage' in S:S['stage']=S.pop('_next_stage')
 else:S['stage']=S.get('stage',STAGES[0])
-if S['stage']=='Projects & repository':S['stage']=STAGES[0]
 available=available_stages(S)
 if S.stage not in available:S.stage=available[-1]
 
@@ -73,8 +76,9 @@ def go_stage(i,reason=None):
     if i==2 and 'explore' not in S.completed_steps:
         complete(S,'explore')
         S['_resave_needed']=True
-    save_project(reason or 'Moved to '+STAGES[1 if i==0 else i+2])
-    S['_next_stage']=STAGES[1 if i==0 else i+2];st.rerun()
+    target=STAGES[0 if i==0 else i+1]
+    save_project(reason or 'Moved to '+target)
+    S['_next_stage']=target;st.rerun()
 
 def teach(text):
     st.markdown('<div class="callout">'+text+'</div>',unsafe_allow_html=True)
@@ -110,19 +114,15 @@ with st.sidebar:
     stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',label_visibility='collapsed',help=None)
     if S.project:
         if any(key in review for key,label in WORKFLOW if label in available):st.caption('↻ Needs review after changes')
-        if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
-        st.caption('Project: '+S.project['name'])
-        timestamp_slot=st.empty()
-        save_column, icon_column=st.columns([5,1],gap='small',vertical_alignment='center')
-        save_help = 'Save the data, settings, drafts, trained models and results so far. '
-        if os.environ.get("ML_LAB_PROJECTS_DIR"):
-            save_help += 'Reopen this snapshot under Project details → Saved local projects.'
-        else:
-            save_help += 'Continue in this session as you switch screens. Download the ZIP before refreshing or leaving to resume later.'
-        if save_column.button('Save workflow now',width='stretch',help=save_help):
-            save_project('Manual workflow snapshot')
-        status_slot=icon_column.empty()
-        archive_slot=st.empty()
+        if S.pending_edits:st.caption('Your edits are kept when you switch screens. Confirm them on each screen to use them.')
+        if LOCAL:
+            st.caption('Project: '+S.project['name'])
+            timestamp_slot=st.empty()
+            save_column, icon_column=st.columns([5,1],gap='small',vertical_alignment='center')
+            if save_column.button('Save workflow now',width='stretch',help='Save the data, settings, drafts, trained models and results so far. Reopen this snapshot under 1 · Dataset selection → Saved local projects.'):
+                save_project('Manual workflow snapshot')
+            status_slot=icon_column.empty()
+    export_slot=st.empty()
     st.html("""
     <style>
     .st-key-app_about [data-testid="stExpanderDetails"] p { font-size: 0.875rem; }
@@ -151,15 +151,16 @@ def dataset_page():
         # The question marks line up with the options: STYLES gives both the same row height.
         options,information=st.columns([6,1],gap='small')
         source=options.radio('Data source',sources,index=len(sources)-1,key='data_source',
-                             help='Choose a built-in dataset, upload a new file or reuse the dataset already selected for this project.')
+                             help='Choose a built-in dataset, upload a new file or keep the dataset you already selected.')
         for i,(name,(_,_,about)) in enumerate(DATASETS.items()):
             with information.popover('',icon=':material/help:',type='tertiary',help=f'About {name}',key=f'about_dataset_{i}'):
                 st.markdown(about)
+    if LOCAL:saved_projects()
     df=None;label=source
     if source==CURRENT:
         df=S.get('selected_data')
         if df is None:df=S.source_data
-        label=S.get('selected_source','Project dataset')
+        label=S.get('selected_source','Selected dataset')
     elif source in DATASETS:
         filename,caption,_=DATASETS[source]
         df=read_table((ROOT/'data'/filename).read_bytes(),filename)
@@ -180,10 +181,12 @@ def dataset_page():
         if previous is not None and not previous.equals(df):
             if not save_project('Before changing the project dataset'):return
             reset_dataset(S)
+        try:ensure_project(label)
+        except (ValueError,OSError) as error:st.error('Could not start the project: '+str(error));return
         S.selected_data=df.copy();S.selected_source=label
         complete(S,'dataset')
         save_project('Dataset selected')
-        S['_next_stage']=STAGES[2];st.rerun()
+        S['_next_stage']=STAGES[1];st.rerun()
 
 
 def move_sort_column(position, offset):
@@ -233,7 +236,7 @@ def split_page():
     if df is None:
         st.info('Select a dataset first.')
         return
-    source=S.get('selected_source',(S.study or {}).get('source','Project dataset'))
+    source=S.get('selected_source',(S.study or {}).get('source','Selected dataset'))
     label=source
     st.header('2 · Split & evaluation')
     st.caption('Choose how models will be evaluated and tuned. A separate final test is reserved in both approaches.')
@@ -244,7 +247,7 @@ def split_page():
         with st.container(border=True):
             sort_order=sequential_controls(cols,S.get('split_target',cols[-1]))
     evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation',help='Validation reserves a fixed percentage of rows. Cross-validation divides all non-test rows into shuffled folds and averages their scores.')
-    if S.study:st.info('Creating a new study clears active experiments. Prior workflows remain in the project repository. A previously viewed test set is not unseen again.')
+    if S.study:st.info('Creating a new study clears active experiments. Export your results first to keep a copy. A previously viewed test set is not unseen again.')
     with st.container(border=True):
         target=st.selectbox('Target column',cols,index=len(cols)-1,key='split_target',on_change=remove_target_from_sort,help='Choose the outcome you want the model to predict.')
         task=st.selectbox('Prediction task',['Regression','Classification'],index=0,key='split_task',help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
@@ -677,7 +680,7 @@ def prediction_page():
     st.header('8 · Predict')
     teach('Use the final model to predict one observation or upload a batch. Enter values in the original units. The saved pipeline handles preprocessing.')
     active=active_model()
-    if active is None:st.info('Complete final test evaluation, or open a saved project with a finalized model, to predict on new data.');return
+    if active is None:st.info('Complete the final test to predict on new data.');return
     model,meta=active
     st.caption(f"Active model: {meta['model']} · Target: {meta['target']} · Fitted on {meta['fit_partition']}")
     with st.expander('Required input schema'):
@@ -726,12 +729,12 @@ def batch_prediction(model,meta):
         download_csv('Download batch predictions',r['predictions'],'batch_predictions.csv')
 
 
-pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,inspect_page,final_page,prediction_page]
+pages=[dataset_page,split_page,explore_page,pipeline_page,train_page,inspect_page,final_page,prediction_page]
 try:
     current=STAGES.index(stage)
     for key,label in WORKFLOW[:current]:
         if key in S.pending_edits:
-            st.warning(f'{label} has saved draft changes. This screen still uses the last confirmed settings.')
+            st.warning(f'{label} has unconfirmed changes. This screen still uses the last confirmed settings.')
             break
     pages[current]()
     remember_controls(S,stage)
@@ -741,12 +744,12 @@ except Exception as e:
     st.error(f'The step could not be completed: {e}')
     st.caption('Your existing study is retained. Check input types and settings before retrying.')
 
-# Build the backup after the current screen has recorded its settings and plots.
-if S.project:
+# After the current screen, so that the file has its latest results and plots.
+with export_slot.container():
+    export_controls()
+if LOCAL and S.project:
     with status_slot.container():
         save_indicator(S)
     with timestamp_slot.container():
         if S.get('project_last_save'):st.caption('Last saved: '+sidebar_time(S.project_last_save))
         if S.get('project_save_error'):st.warning('Unsaved changes: '+S.project_save_error)
-    with archive_slot.container():
-        archive_controls()

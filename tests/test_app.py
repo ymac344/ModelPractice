@@ -15,7 +15,7 @@ def healthy(at):
 
 def stage(at,index):
     from ml_lab.progress import STAGES
-    at.sidebar.radio[0].set_value(STAGES[1 if index==0 else index+2]).run(timeout=120)
+    at.sidebar.radio[0].set_value(STAGES[0 if index==0 else index+1]).run(timeout=120)
     healthy(at)
 
 def test_full_regression_workflow_and_lock():
@@ -33,7 +33,7 @@ def test_full_regression_workflow_and_lock():
     click(at,'Create study')
     assert [m.value for m in at.metric]==['540','180','180']
     downloads={d.label for d in at.download_button}
-    assert 'Download project ZIP' in downloads
+    assert not any('ZIP' in d for d in downloads)
     assert downloads.isdisjoint({'Download training data','Download split membership'})
     click(at,'Continue to preprocessing');click(at,'Apply pipeline')
     click(at,'Continue to model training')
@@ -41,7 +41,7 @@ def test_full_regression_workflow_and_lock():
     click(at,'Train selected models')
     assert len(at.session_state['runs'])==2
     assert at.session_state['final'] is None
-    assert len(at.sidebar.radio[0].options)==7
+    assert len(at.sidebar.radio[0].options)==6
     stage(at,2)
     at.number_input(key='cfg_formula_count').set_value(1).run()
     at.text_input(key='cfg_formula_0_name').set_value('product')
@@ -66,7 +66,7 @@ def test_full_regression_workflow_and_lock():
     at.checkbox(key='test_confirm').check().run()
     click(at,'Lock model & evaluate final test')
     assert at.session_state['final'] is not None
-    assert len(at.sidebar.radio[0].options)==9
+    assert len(at.sidebar.radio[0].options)==8
     final_model=at.session_state['final']['pipeline']
     assert at.session_state['_inspection_final_shap'][0] is final_model
     assert at.session_state['_inspection_final_curve'][0] is final_model
@@ -95,9 +95,6 @@ def test_full_regression_workflow_and_lock():
     assert not any('monitor' in d.label.lower() for d in at.download_button)
     assert not any('Export' in label for label in at.sidebar.radio[0].options)
     assert at.sidebar.radio[0].value=='8 · Predict'
-    at.download_button(key='sidebar_download_zip').click().run(timeout=120)
-    healthy(at)
-    assert any(d.label=='Download project ZIP' for d in at.get('download_button'))
     assert not any(d.label=='Download activity log' for d in at.download_button)
 
 def test_classification_smoke():
@@ -156,9 +153,8 @@ with patch.object(st, 'file_uploader', side_effect=uploader):
     at=AppTest.from_string(script,default_timeout=120)
     at.session_state['_test_upload_bytes']=frame.to_csv(index=False).encode()
     at.run()
-    assert at.sidebar.radio[0].options==['Project details']
-    start_project(at)
-    assert at.sidebar.radio[0].options==['Project details ✓','1 · Dataset selection']
+    assert at.sidebar.radio[0].options==['1 · Dataset selection']
+    assert not at.session_state['project']
     click(at,'Use dataset & configure evaluation')
     return at
 
@@ -198,8 +194,8 @@ def test_builtin_lecture_dataset():
     # uploaded_app stops at the split screen with an upload; go back and switch to the built-in dataset.
     stage(at,0)
     source=next(r for r in at.radio if r.label=='Data source')
-    assert source.options==[name,'Upload CSV or Excel','Current project dataset']
-    assert source.value=='Current project dataset'
+    assert source.options==[name,'Upload CSV or Excel','Current dataset']
+    assert source.value=='Current dataset'
     source.set_value(name).run();healthy(at)
     about=' '.join(m.value for m in at.markdown)
     assert 'https://demandprediction.github.io/dataset.html' in about and 'Cohen' in about
@@ -294,11 +290,6 @@ def test_custom_missing_markers_apply_clear_runs_and_remove_rules():
     assert at.session_state['study']['data'].category.isna().sum()==21
 
 
-def start_project(at,name='Test analytics project'):
-    next(t for t in at.text_input if t.label=='Project name').set_value(name)
-    click(at,'Create project')
-
-
 def select_models(at,names):
     from ml_lab.engine import MODEL_NAMES
     for name in MODEL_NAMES:
@@ -347,7 +338,7 @@ def test_graph_authoring_generate_and_repository_resume(monkeypatch):
     # Reopen the legacy graph with the live feature editor.
     monkeypatch.setattr('ml_lab.feature_ui.feature_editor', feature_editor)
     resumed=AppTest.from_file(str(APP),default_timeout=120).run();healthy(resumed)
-    assert resumed.sidebar.radio[0].value=='Project details'
+    assert resumed.sidebar.radio[0].value=='1 · Dataset selection'
     click(resumed,'Open selected project')
     assert resumed.session_state['project']['id']==project
     assert resumed.session_state['generated_pipeline'] is not None
@@ -357,7 +348,7 @@ def test_graph_authoring_generate_and_repository_resume(monkeypatch):
     assert resumed.selectbox(key='cfg_feature_0_type').value=='Numeric'
     click(resumed,'Continue to model training')
     assert resumed.session_state['config']['graph']['nodes']
-    resumed.sidebar.radio[0].set_value('Project details').run()
+    stage(resumed,0)
     click(resumed,'Delete selected project')
     assert not list_projects()
     from ml_lab.repository import repository_root
@@ -417,7 +408,7 @@ def test_progress_checks_and_changed_dataset_reset():
     from ml_lab.progress import STAGES
     frame=sample_data(120).drop(columns='category')
     at=uploaded_app(frame)
-    assert at.session_state['completed_steps']==['project','dataset']
+    assert at.session_state['completed_steps']==['dataset']
     assert '1 · Dataset selection ✓' in at.sidebar.radio[0].options
     click(at,'Create study')
     click(at,'Continue to preprocessing')
@@ -436,8 +427,8 @@ def test_progress_checks_and_changed_dataset_reset():
     click(at,'Use dataset & configure evaluation')
     assert at.session_state['study'] is None
     assert at.session_state['runs']==[] and at.session_state['config'] is None
-    assert at.session_state['completed_steps']==['project','dataset']
-    assert len(at.sidebar.radio[0].options)==3
+    assert at.session_state['completed_steps']==['dataset']
+    assert len(at.sidebar.radio[0].options)==2
 
 
 def test_graph_duplicate_rename_and_cascade_delete(monkeypatch):
@@ -469,24 +460,35 @@ def test_graph_duplicate_rename_and_cascade_delete(monkeypatch):
     healthy(at)
 
 
-def test_project_details_persist_and_reset():
-    at=AppTest.from_file(str(APP),default_timeout=120).run()
-    assert not at.tabs
-    at.text_area[0].set_value('Weekly sales')
-    start_project(at,'Demand')
-    at.sidebar.radio[0].set_value('Project details').run()
-    assert at.text_input[0].value=='Demand'
-    assert at.text_area[0].value=='Weekly sales'
-    at.text_input[0].set_value('Demand study')
-    click(at,'Save project details')
+def test_app_opens_at_dataset_selection_and_names_project_after_dataset():
+    from ml_lab.sample import sample_data
+    at=AppTest.from_file(str(APP),default_timeout=120).run();healthy(at)
+    assert at.sidebar.radio[0].options==['1 · Dataset selection']
+    assert not at.text_input and not at.sidebar.button
+    at=uploaded_app(sample_data(80),'weekly demand.v2.CSV')
+    assert at.session_state['project']['name']=='weekly demand.v2'
+    project=at.session_state['project']['id']
     stage(at,0)
-    at.sidebar.radio[0].set_value('Project details').run()
-    assert at.text_input[0].value=='Demand study'
-    click(at,'Reset and start a new project')
-    assert not at.session_state['project'] and not at.text_input[0].value
-    at.radio(key='project_action').set_value('Load project').run()
-    healthy(at)
-    assert at.get('file_uploader')[0].label=='Project ZIP'
+    at.radio(key='data_source').set_value('E-retailer sales (Lecture 3)').run()
+    click(at,'Use dataset & configure evaluation')
+    assert at.session_state['project']['name']=='E-retailer sales (Lecture 3)'
+    assert at.session_state['project']['id']==project
+
+
+def test_project_with_its_own_name_keeps_it_when_the_dataset_changes():
+    from ml_lab.repository import create_project,save_snapshot
+    from ml_lab.sample import sample_data
+    project=create_project('My study','Weekly sales')
+    save_snapshot(project['id'],dict(selected_data=sample_data(80),selected_source='old.csv',completed_steps=['project','dataset']))
+    at=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(at,'Open selected project')
+    assert at.sidebar.radio[0].value=='2 · Split & evaluation'
+    assert at.session_state['completed_steps']==['dataset']
+    stage(at,0)
+    at.radio(key='data_source').set_value('E-retailer sales (Lecture 3)').run()
+    click(at,'Use dataset & configure evaluation')
+    assert at.session_state['project']['name']=='My study'
+    assert at.session_state['project']['description']=='Weekly sales'
 
 
 def test_fully_connected_network_controls_reach_training():
@@ -612,7 +614,7 @@ def test_lag_only_model_and_sidebar_log():
     from ml_lab.search import train_search
     raw = pd.DataFrame({"period": range(100), "price": np.arange(100) * 2, "sales": range(100)})
     at = uploaded_app(raw)
-    assert [b.label for b in at.sidebar.download_button] == ["Download project ZIP"]
+    assert not at.sidebar.download_button
     at.radio(key="split_strategy").set_value("Sequential").run()
     click(at, "Create study")
     click(at, "Continue to preprocessing")
@@ -713,7 +715,7 @@ def test_sidebar_saves_pipeline_draft_and_tracks_review_until_retrained():
     click(at,'Apply pipeline')
     assert '4 · Preprocessing ✓' in at.sidebar.radio[0].options
     assert '5 · Train & compare ↻' in at.sidebar.radio[0].options
-    assert len(at.sidebar.radio[0].options)==6
+    assert len(at.sidebar.radio[0].options)==5
     stage(at,3)
     assert next(b for b in at.button if b.label=='Continue to model inspection').disabled
     click(at,'Train selected models')
@@ -726,7 +728,7 @@ def test_sidebar_preserves_split_and_feature_choices_across_reopen():
     at=uploaded_app(sample_data(120))
     at.slider(key='split_test').set_value(25).run()
     stage(at,0)
-    at.sidebar.radio[0].set_value(STAGES[2]).run()
+    at.sidebar.radio[0].set_value(STAGES[1]).run()
     assert at.slider(key='split_test').value == 25
     click(at,'Create study')
     click(at,'Continue to preprocessing')
@@ -736,7 +738,7 @@ def test_sidebar_preserves_split_and_feature_choices_across_reopen():
     click(resumed,'Open selected project')
     stage(resumed,2)
     assert resumed.multiselect(key='cfg_feature_0Numeric_steps').value==['Standard']
-    resumed.sidebar.radio[0].set_value(STAGES[2]).run()
+    resumed.sidebar.radio[0].set_value(STAGES[1]).run()
     click(resumed,'Create study')
     click(resumed,'Continue to preprocessing')
     assert resumed.multiselect(key='cfg_feature_0Numeric_steps').value==[]
@@ -773,53 +775,75 @@ def test_baseline_checklist_and_saved_selection():
                    for table in at.dataframe)
 
 
-def test_zip_backup_resumes_at_first_incomplete_screen():
+def test_saved_project_resumes_at_first_incomplete_screen():
     from ml_lab.progress import STAGES
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data(80))
-    assert len(at.sidebar.radio[0].options)==3
-    at.session_state['_next_stage']=STAGES[6]
+    assert len(at.sidebar.radio[0].options)==2
+    at.session_state['_next_stage']=STAGES[5]
     at.run()
-    assert at.sidebar.radio[0].value==STAGES[2]
-    from ml_lab.portable import STATE_KEYS
-    from ml_lab.export_ui import archive_bytes
-    from ml_lab.repository import activity_entries
-    previous=at.session_state['project']['latest_snapshot']
-    assert not any(b.label=='Generate project ZIP' for b in at.button)
-    at.sidebar.download_button(key='sidebar_download_zip').click().run()
-    healthy(at)
-    project=at.session_state['project']
-    assert project['latest_snapshot']!=previous
-    work={k:at.session_state[k] for k in STATE_KEYS if k in at.session_state}
-    payload=archive_bytes(project,work,activity_entries(project['id']),{})
-    at.sidebar.radio[0].set_value(STAGES[0]).run()
-    assert sum(b.label=='Download project ZIP' for b in at.download_button)==1
-    assert not any(e.label=='Save a project ZIP' for e in at.expander)
-    assert 'export' not in at.session_state['completed_steps']
-    script=f"""
-import io,runpy
-from unittest.mock import patch
-import streamlit as st
-def upload(label,**kwargs):
-    if label=='Project ZIP':
-        return io.BytesIO(st.session_state['_test_zip'])
-with patch.object(st,'file_uploader',side_effect=upload):
-    runpy.run_path({str(APP)!r},run_name='__main__')
-"""
-    resumed=AppTest.from_string(script,default_timeout=120)
-    resumed.session_state['_test_zip']=payload
-    resumed.run()
-    resumed.radio(key='project_action').set_value('Load project').run()
-    click(resumed,'Load project')
-    assert resumed.sidebar.radio[0].value==STAGES[2]
+    assert at.sidebar.radio[0].value==STAGES[1]
+    resumed=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(resumed,'Open selected project')
+    assert resumed.sidebar.radio[0].value==STAGES[1]
     assert resumed.sidebar.radio[0].options==at.sidebar.radio[0].options
     click(resumed,'Create study')
-    assert len(resumed.sidebar.radio[0].options)==4
+    assert len(resumed.sidebar.radio[0].options)==3
     click(resumed,'Continue to preprocessing')
-    assert len(resumed.sidebar.radio[0].options)==5
+    assert len(resumed.sidebar.radio[0].options)==4
     assert next(b for b in resumed.button if b.label=='Continue to model training').disabled
     click(resumed,'Apply pipeline')
-    assert len(resumed.sidebar.radio[0].options)==6
+    assert len(resumed.sidebar.radio[0].options)==5
+
+
+def test_web_version_has_no_saving_loading_or_export(monkeypatch):
+    from ml_lab.sample import sample_data
+    monkeypatch.delenv('ML_LAB_PROJECTS_DIR')
+    at=uploaded_app(sample_data(80))
+    assert any('Refreshing or closing this page clears your work' in c.value for c in at.caption)
+    click(at,'Create study');click(at,'Continue to preprocessing');click(at,'Apply pipeline')
+    stage(at,3);select_models(at,['Baseline']);click(at,'Train selected models')
+    for index in (0,1,2,3):
+        stage(at,index)
+        assert not at.sidebar.button
+        assert [d.label for d in at.sidebar.download_button]==['Export results']
+        assert not any('Saved local projects' in e.label for e in at.expander)
+        labels=[w.label for w in [*at.button,*at.download_button]]
+        assert not any(word in label.lower() for label in labels for word in ('zip','project','save'))
+
+
+def test_export_results_identifies_the_session():
+    import io
+    import re
+    from unittest.mock import patch
+    import openpyxl
+    from ml_lab.export_ui import results_workbook
+    from ml_lab.portable import STATE_KEYS
+    from ml_lab.repository import activity_entries
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data(80),'demand.csv')
+    session=at.session_state['session_id'];started=at.session_state['session_started']
+    assert re.fullmatch(r'ML(-[2-9A-HJKMNP-Z]{4}){2}',session)
+    click(at,'Create study');click(at,'Continue to preprocessing');click(at,'Apply pipeline')
+    stage(at,3)
+    assert not at.sidebar.download_button
+    select_models(at,['Baseline','Linear / logistic']);click(at,'Train selected models')
+    assert [d.label for d in at.sidebar.download_button]==['Export results']
+    assert (at.session_state['session_id'],at.session_state['session_started'])==(session,started)
+    work={k:at.session_state[k] for k in STATE_KEYS if k in at.session_state}
+    project=at.session_state['project']
+    with patch('ml_lab.archive.render_plots',return_value=[]):
+        data=results_workbook(work,session,started,project,activity_entries(project['id']),{})
+    book=openpyxl.load_workbook(io.BytesIO(data))
+    assert book.sheetnames[:2]==['Session','Overview'] and 'Evaluation' in book.sheetnames
+    fields=dict(book['Session'].iter_rows(values_only=True))
+    assert list(fields)==['Field','App','Session ID','Session started','Exported at','Dataset']
+    assert (fields['App'],fields['Session ID'],fields['Dataset'])==('MLPractice',session,'demand.csv')
+    assert re.search(r'US Eastern Time \(E[SD]T\)$',fields['Session started'])
+    other=AppTest.from_file(str(APP),default_timeout=120).run()
+    assert other.session_state['session_id']!=session
+    click(other,'Open selected project')
+    assert other.session_state['session_id']!=session
 
 
 def test_random_split_hides_lag_controls_and_custom_features_remain():
@@ -876,11 +900,7 @@ def test_manual_save_indicator_changes_only_after_edits():
     assert stamp.endswith(' EST') and 'T' not in stamp[:-3]
     at.sidebar.radio[0].set_value(STAGES[0]).run()
     assert '✓' in status()
-    at.text_area(key='details_description').set_value('New objective').run()
-    assert '↻' in status()
-    click(at,'Save workflow now')
-    assert '✓' in status() and at.session_state['project']['description']=='New objective'
-    at.sidebar.radio[0].set_value(STAGES[2]).run()
+    at.sidebar.radio[0].set_value(STAGES[1]).run()
     assert '✓' in status()
     at.slider(key='split_test').set_value(25).run()
     assert '↻' in status()
@@ -888,7 +908,7 @@ def test_manual_save_indicator_changes_only_after_edits():
     assert '↻' in status()
     click(at,'Save workflow now')
     assert '✓' in status()
-    at.sidebar.radio[0].set_value(STAGES[2]).run()
+    at.sidebar.radio[0].set_value(STAGES[1]).run()
     click(at,'Create study')
     assert '↻' in status()
     click(at,'Save workflow now')
@@ -920,7 +940,7 @@ def test_sequential_order_controls_persist_and_apply():
     np.testing.assert_array_equal(np.concatenate([study[k] for k in ('train','val','test')]),expected)
     resumed=AppTest.from_file(str(APP),default_timeout=120).run()
     click(resumed,'Open selected project')
-    resumed.sidebar.radio[0].set_value(STAGES[2]).run()
+    resumed.sidebar.radio[0].set_value(STAGES[1]).run()
     assert resumed.multiselect(key='split_sort_columns').value == ['period','sku']
     assert resumed.radio(key='split_direction_0').value == 'Decreasing'
     resumed.selectbox(key='split_target').set_value('sku').run()

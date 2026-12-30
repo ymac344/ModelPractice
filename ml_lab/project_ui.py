@@ -1,9 +1,10 @@
-"""MLPractice project chooser and local repository browser."""
+"""MLPractice project storage and the browser for projects saved on this computer."""
 from datetime import datetime, timedelta, timezone
-import os
-from ml_lab.portable import read_project, STATE_KEYS
+import re
+from ml_lab.portable import STATE_KEYS
 import streamlit as st
 from ml_lab import repository as repo
+from ml_lab.session import KEYS
 from ml_lab.progress import available_stages, restore_progress
 
 
@@ -36,16 +37,10 @@ def save_project(reason='Saved manually'):
     S=st.session_state
     if not S.get('project'):return False
     try:
-        details=S.get('draft_controls',{}).get('project',{})
-        if details:
-            name=details.get('details_name',S.project['name'])
-            description=details.get('details_description',S.project['description'])
-            S.project=repo.update_details(S.project['id'],name,description)
-            S.draft_controls.pop('project')
         state={key:S[key] for key in STATE_KEYS if key in S}
         snapshot=repo.save_snapshot(S.project['id'],state,reason)
         S.pop('_draft_dirty',None)
-        if reason in ('Manual workflow snapshot','Saved manually','Updated project details','Exported project ZIP'):
+        if reason in ('Manual workflow snapshot','Saved manually'):
             S['_resave_needed']=False
         elif not reason.startswith('Moved to '):
             S['_resave_needed']=True
@@ -62,80 +57,35 @@ def activate_project(meta,state=None):
     repo.write_activity_log(meta['id'])
     S=st.session_state
     for key in list(S):
-        if key != repo.SESSION_DIRECTORY and not key.startswith('_test_'):del S[key]
+        if key not in (repo.SESSION_DIRECTORY,*KEYS) and not key.startswith('_test_'):del S[key]
     S.project=meta
     if meta.get("latest_snapshot"):S.project_last_save=meta["updated_utc"]
     for key,value in (state or {}).items():S[key]=value
+    S.get('draft_controls',{}).pop('project',None)
     restore_progress(S)
     S['_next_stage']=available_stages(S)[-1]
     st.rerun()
 
 
-def reset_project():
-    """Return to a blank workspace without deleting local projects."""
-    S=st.session_state
-    for key in list(S):
-        if key!=repo.SESSION_DIRECTORY and not key.startswith('_test_'):
-            del S[key]
-    S['_next_stage']='Project details'
-    st.rerun()
+def project_name(source):
+    """Name a project after its dataset."""
+    return re.sub(r'\.(csv|xlsx)$','',source.strip(),flags=re.IGNORECASE)[:120].strip() or 'Project'
 
 
-def repository_page():
+def ensure_project(source):
+    """Create the project with its first dataset. Rename it with the next one unless it has its own name."""
     S=st.session_state
-    project=S.get('project')
-    st.header('Project details')
-    if project:
-        with st.container(border=True):
-            st.text_input('Project name',value=project['name'],key='details_name',help='Name shown in the sidebar and on exports.')
-            st.text_area('Project description (optional)',value=project['description'],key='details_description',help='Describe the dataset and the question you want to answer.')
-            update=st.button('Save project details')
-        if update and save_project('Updated project details'):st.rerun()
-        if st.button('Continue current project',type='primary'):
-            S['_next_stage']=available_stages(S)[-1]
-            st.rerun()
-        st.caption('Download a project ZIP from the sidebar before resetting if you want to resume this work later.')
-        if st.button('Reset and start a new project',help='Clear the active workspace and return to the start screen. Saved local projects stay on disk.'):
-            reset_project()
-    else:
-        st.caption('Start a new project or resume from a MLPractice ZIP.')
-        action=st.radio('How would you like to start?', ['Create new project','Load project'],horizontal=True,
-                        key='project_action',help='Create an empty workspace or reopen an exported project.')
-        if action=='Create new project':
-            with st.form('create_project_form'):
-                name=st.text_input('Project name',help='Name shown in the sidebar and on exports.')
-                description=st.text_area('Project description (optional)',help='Describe the dataset and the question you want to answer.')
-                create=st.form_submit_button('Create project',type='primary')
-            if create:
-                try:activate_project(repo.create_project(name,description))
-                except (ValueError,OSError) as error:st.error(str(error))
-        else:
-            load_panel()
-    if project:
-        with st.expander('Load another project from ZIP'):
-            load_panel()
-    if os.environ.get('ML_LAB_PROJECTS_DIR') and repo.list_projects():
+    name=project_name(source)
+    if not S.get('project'):
+        S.project=repo.create_project(name)
+    elif S.project['name']!=name and S.project['name']==project_name(S.get('selected_source') or ''):
+        S.project=repo.update_details(S.project['id'],name,S.project['description'])
+
+
+def saved_projects():
+    if repo.list_projects():
         with st.expander('Saved local projects'):
             existing_project_panel()
-
-
-def load_panel():
-    upload=st.file_uploader('Project ZIP',type=['zip'],max_upload_size=200,
-                            help='Select the complete ZIP generated by MLPractice. Models are refitted from saved settings.')
-    if st.button('Load project',type='primary',disabled=upload is None):
-        try:
-            with st.spinner('Reading project and rebuilding fitted models…'):
-                details,state=read_project(upload.getvalue())
-                meta=repo.create_project(details['name'],details['description'],details.get('activity'))
-                try:
-                    snapshot=repo.save_snapshot(meta['id'],state,'Loaded project from ZIP')
-                except Exception:
-                    repo.delete_project(meta['id'])
-                    raise
-                meta.update(latest_snapshot=snapshot['id'],updated_utc=snapshot['created_utc'])
-                activate_project(meta,state)
-        except Exception as error:
-            st.error('Could not load this project. Choose an intact MLPractice ZIP. '+str(error)[:240])
 
 
 def existing_project_panel():
@@ -169,7 +119,7 @@ def existing_project_panel():
                 repo.delete_project(selected)
                 if S.get('project') and S.project['id']==selected:
                     for key in list(S):
-                        if key != repo.SESSION_DIRECTORY and not key.startswith('_test_'):del S[key]
+                        if key not in (repo.SESSION_DIRECTORY,*KEYS) and not key.startswith('_test_'):del S[key]
                 st.rerun()
             except (ValueError,OSError) as error:st.error(str(error))
         st.caption('Deletion is permanent and removes all datasets, workflows, models, and the activity log for this project.')
