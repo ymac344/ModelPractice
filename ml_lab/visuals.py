@@ -66,6 +66,7 @@ h2, h3 {letter-spacing:-.025em}
     letter-spacing:-.035em; margin:0; padding:0; color:white
 }
 .mp-banner p {margin:7px 0 0; color:white; line-height:1.45; font-size:16px}
+@container (min-width:651px) and (max-width:1100px) { .mp-banner p {max-width:50cqi} }
 .mp-banner span {position:absolute; right:0; top:0; height:100%; width:46%; z-index:-1; background:url("data:image/svg+xml,ARTWORK") center right / 100% 100% no-repeat}
 .callout {border-left:4px solid #ffd82b; padding:12px 18px; background:#f2f6ff; line-height:1.55}
 @container (max-width:650px) {
@@ -84,7 +85,7 @@ h2, h3 {letter-spacing:-.025em}
 # A decorative fitted curve and points over interlocking chevrons.
 BANNER = """
 <div class="mp-banner">
-  <div><h1>MLPractice</h1><p>Train, evaluate, and predict with ML models.</p></div>
+  <div><h1>Predictive ML Workflow</h1><p>Train, evaluate, and predict with machine learning (ML) models.</p></div>
   <span aria-hidden="true"></span>
 </div>
 """
