@@ -16,7 +16,7 @@ MLPractice is a Streamlit app for learning regression and classification without
 ## Deploy on Streamlit Community Cloud
 
 1. In [Community Cloud](https://share.streamlit.io/), create an app from GitHub.
-2. Select `ymac344/ModelPractice` (or your fork), branch `main`, and entry point `app.py`.
+2. Select `ymac344/app-practice-ml` (or your fork), branch `main`, and entry point `app.py`.
 3. In **Advanced settings**, choose Python 3.14, then deploy. No secrets are required. Leave `ML_LAB_PROJECTS_DIR` unset to keep sessions separate.
 
 ## Run locally
