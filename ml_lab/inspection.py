@@ -1,4 +1,4 @@
-"""Explain a selected fitted candidate without using its final test partition."""
+"""Explain a fitted candidate or the refitted model after final evaluation."""
 
 import numpy as np
 import pandas as pd
@@ -75,12 +75,17 @@ def dependence(model, sample, feature, index, numeric):
     )
 
 
-def explain_model(run, study, diagnostic):
+def explain_model(run, study, diagnostic, *, final=None):
+    """Use the fitted model and reference rows from the same evaluation stage."""
+    is_final = final is not None
+    prefix = "test_" if is_final else "compare_"
+    shap_key = "_inspection_final_shap" if is_final else "_inspection_shap"
+    curve_key = "_inspection_final_curve" if is_final else "_inspection_curve"
     st.subheader(
-        "Feature effects",
+        "Final test feature effects" if is_final else "Feature effects",
         help="These plots describe how the model uses inputs. Correlated features can make some combinations unrealistic. The effects do not establish causation.",
     )
-    model = run["pipeline"]
+    model = final["pipeline"] if is_final else run["pipeline"]
     if run["name"] == "Baseline":
         st.caption(
             "Benchmarks ignore the input features. Their feature contributions are zero and their expected predictions are constant."
@@ -88,7 +93,14 @@ def explain_model(run, study, diagnostic):
         return
     cfg = run["config"]
     seed = study["seed"]
-    train = study["data"].iloc[study["train"]]
+    if is_final:
+        train = final["reference"]
+        partition = "Final test"
+        reference = "development"
+    else:
+        train = study["data"].iloc[study["train"]]
+        partition = "Validation" if len(study["val"]) else "Training"
+        reference = "training"
     prepared = bool(lag_requests(cfg.get("feature_rules", {})))
     if prepared:
         train = model[:-1].transform(train)
@@ -110,7 +122,7 @@ def explain_model(run, study, diagnostic):
             list(range(len(classes))),
             index=len(classes) - 1,
             format_func=lambda i: str(classes[i]),
-            key="compare_class_" + run["id"],
+            key=prefix + "class_" + run["id"],
             help="Both plots explain the output for this class.",
         )
         output = (
@@ -118,28 +130,27 @@ def explain_model(run, study, diagnostic):
             + " for "
             + str(classes[index])
         )
-    st.caption(f"{output} · {'Validation' if len(study['val']) else 'Training'} rows")
+    st.caption(f"{output} · {partition} rows")
     st.markdown(
         "**SHAP feature importance**",
         help="Larger bars mean the feature changes the model output more on average. Absolute values include both increases and decreases.",
     )
     st.caption(
-        f"Permutation SHAP estimates contributions for {min(len(sample), 24)} observations relative to {min(len(train), 12)} sampled training rows. Small differences in rank may vary with sampling."
+        f"Permutation SHAP estimates contributions for {min(len(sample), 24)} observations relative to {min(len(train), 12)} sampled {reference} rows. Small differences in rank may vary with sampling."
     )
     state = st.session_state
-    cache = state.get("_inspection_shap")
-    if st.button(
-        "Compute SHAP importance",
-        help="Estimate each feature’s contribution by changing the order in which features are introduced. Larger models can take longer.",
-    ):
+    cache = state.get(shap_key)
+    if cache and cache[0] is model and cache[1] == index:
+        importance = cache[2]
+    else:
         try:
             with st.spinner("Estimating SHAP values…"):
                 importance = shap_importance(model, train, sample, index, seed)
-            state["_inspection_shap"] = cache = (model, index, importance)
+            state[shap_key] = (model, index, importance)
         except (ValueError, TypeError, RuntimeError, ImportError) as error:
+            importance = None
             st.warning(f"SHAP could not explain this model. {error}")
-    if cache and cache[0] is model and cache[1] == index:
-        importance = cache[2]
+    if importance is not None:
         top = importance.head(20).iloc[::-1]
         fig = px.bar(
             top,
@@ -164,7 +175,7 @@ def explain_model(run, study, diagnostic):
     feature = st.selectbox(
         "Feature to vary",
         list(sample),
-        key="compare_feature_" + run["id"],
+        key=prefix + "feature_" + run["id"],
         help="Choose a predictor to see how its values change the average model output.",
     )
     numeric = prepared or feature in cfg["numeric"]
@@ -172,13 +183,13 @@ def explain_model(run, study, diagnostic):
         f"Average over {len(sample)} rows at up to "
         + ("21 observed quantiles." if numeric else "15 of the most common values.")
     )
-    cached = state.get("_inspection_curve")
+    cached = state.get(curve_key)
     try:
         if cached and cached[0] is model and cached[1:3] == (index, feature):
             curve = cached[3]
         else:
             curve = dependence(model, sample, feature, index, numeric)
-            state["_inspection_curve"] = (model, index, feature, curve)
+            state[curve_key] = (model, index, feature, curve)
     except (ValueError, TypeError) as error:
         st.warning(f"Unable to vary this feature. {error}")
         return

@@ -62,10 +62,22 @@ def test_full_regression_workflow_and_lock():
     stage(at,5)
     assert not at.checkbox(key='test_confirm').value
     assert at.selectbox(key='test_choice').value=='R03'
+    assert '_inspection_final_shap' not in at.session_state
     at.checkbox(key='test_confirm').check().run()
     click(at,'Lock model & evaluate final test')
     assert at.session_state['final'] is not None
     assert len(at.sidebar.radio[0].options)==9
+    final_model=at.session_state['final']['pipeline']
+    assert at.session_state['_inspection_final_shap'][0] is final_model
+    assert at.session_state['_inspection_final_curve'][0] is final_model
+    assert any('Mean absolute SHAP' in d.value for d in at.dataframe)
+    for title in ('SHAP importance', 'Partial dependence'):
+        assert any(k.startswith('7 · Final test') and title in k for k in at.session_state['report_plots'])
+    feature=at.selectbox(key='test_feature_R03')
+    feature.set_value(feature.options[1]).run(timeout=120)
+    healthy(at)
+    assert at.session_state['_inspection_final_curve'][2]==feature.options[1]
+    assert at.session_state['final']['pipeline'] is final_model
     comparison=at.dataframe[0].value.set_index('Metric')
     run=at.session_state['runs'][2]
     assert comparison.loc['MAE','Training']==run['train_metrics']['MAE']
@@ -101,13 +113,31 @@ def test_classification_smoke():
     click(at,'Continue to model inspection')
     assert at.sidebar.radio[0].value=='6 · Model inspection'
     assert at.selectbox(key='compare_class_R01').value==1
-    click(at,'Compute SHAP importance')
+    assert at.session_state['_inspection_shap'][1]==1
     assert any('Mean absolute SHAP' in d.value for d in at.dataframe)
     assert any('Partial dependence' in k for k in at.session_state['report_plots'])
     assert any('SHAP importance' in k for k in at.session_state['report_plots'])
     at.selectbox(key='compare_class_R01').set_value(0).run()
     healthy(at)
-    assert not any('Mean absolute SHAP' in d.value for d in at.dataframe)
+    assert any('Mean absolute SHAP' in d.value for d in at.dataframe)
+    cached=at.session_state['_inspection_shap']
+    assert cached[1]==0
+    stage(at,3)
+    assert at.checkbox(key='run_include_Linear / logistic').value
+    assert not at.checkbox(key='run_include_Random forest').value
+    stage(at,4)
+    assert at.session_state['_inspection_shap'][2] is cached[2]
+    click(at,'Continue to final test')
+    at.checkbox(key='test_confirm').check().run()
+    click(at,'Lock model & evaluate final test')
+    final=at.session_state['final']
+    assert at.session_state['_inspection_final_shap'][0] is final['pipeline']
+    assert at.session_state['_inspection_final_shap'][1]==1
+    at.selectbox(key='test_class_R01').set_value(0).run(timeout=120)
+    healthy(at)
+    assert at.session_state['_inspection_final_shap'][1]==0
+    assert at.session_state['_inspection_final_curve'][1]==0
+    assert at.session_state['final'] is final
 
 
 def uploaded_app(frame, filename='uploaded.csv'):
@@ -244,7 +274,9 @@ def start_project(at,name='Test analytics project'):
 def select_models(at,names):
     from ml_lab.engine import MODEL_NAMES
     for name in MODEL_NAMES:
-        next(c for c in at.checkbox if c.label=='Consider '+name).set_value(name in names).run()
+        toggle=at.checkbox(key='run_include_'+name)
+        assert toggle.label==f'**{name}**'
+        toggle.set_value(name in names).run()
     healthy(at)
 
 
@@ -585,7 +617,6 @@ def test_lag_only_model_and_sidebar_log():
     click(reopened, "Train selected models")
     click(reopened, "Continue to model inspection")
     assert not any("permutation importance" in b.label for b in reopened.button)
-    click(reopened, "Compute SHAP importance")
     assert any("price_lag_2" in table.value["Feature"].tolist() for table in reopened.dataframe if "Feature" in table.value)
     stage(reopened, 2)
     assert not reopened.checkbox(key="cfg_feature_1_include").value

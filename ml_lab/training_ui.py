@@ -82,9 +82,12 @@ def training_page(study,save_project,go_stage):
             version='.'.join(sklearn_version.split('.')[:2])
             url=f'https://scikit-learn.org/{version}/modules/generated/sklearn.{module}.{cls.__name__}.html'
             with st.container(horizontal=True,vertical_alignment='center',gap='small'):
-                st.subheader(name,width='content')
+                include=st.checkbox(
+                    f'**{name}**', value=name in ('Baseline','Linear / logistic','Random forest'),
+                    key='run_include_'+name, disabled=locked,
+                    help='Include this model in the next comparison.',
+                )
                 st.markdown(f'[{cls.__name__} documentation ↗]({url})',width='content')
-            include=st.checkbox('Consider '+name,value=name in ('Baseline','Linear / logistic','Random forest'),key='run_include_'+name,disabled=locked,help='Include this model in the next comparison.')
             if not include:
                 st.caption('Not included in the next comparison.')
                 continue

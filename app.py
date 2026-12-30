@@ -20,6 +20,7 @@ from ml_lab.features import FeatureBuilder
 from ml_lab.artifacts import manifest, predict_batch
 from ml_lab.graph_ui import graph_builder
 from ml_lab.feature_ui import feature_editor
+from ml_lab.inspection import explain_model
 from ml_lab.training_ui import training_page, inspection_page
 from ml_lab.export_ui import archive_controls
 from ml_lab.prediction_ui import single_prediction
@@ -105,7 +106,13 @@ with st.sidebar:
             save_project('Manual workflow snapshot')
         status_slot=icon_column.empty()
         archive_slot=st.empty()
-    with st.expander('About the app', icon=':material/info:'):
+    st.html("""
+    <style>
+    .st-key-app_about [data-testid="stExpanderDetails"] p { font-size: 0.875rem; }
+    .st-key-app_about [data-testid="stExpanderDetails"] [data-testid="stCaptionContainer"] p { font-size: 0.8125rem; }
+    </style>
+    """)
+    with st.expander('About the app', icon=':material/info:', key="app_about"):
         st.markdown('**ModelPractice**')
         st.caption('An interactive lab for building, comparing, and interpreting machine learning models.')
         st.markdown('**OMG411 · Supply Chain Analytics**')
@@ -628,6 +635,7 @@ def final_page():
     plot_diagnostics(final['pipeline'],test,study['target'],study['task'],predictions=final['predictions'])
     predictions=pd.DataFrame({'row_id':test_ids,'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
     download_csv('Download final test predictions',predictions,'final_test_predictions.csv')
+    explain_model(final['candidate'],study,test,final=final)
     if st.button('Continue to prediction',type='primary'):go_stage(6)
 
 
