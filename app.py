@@ -49,7 +49,7 @@ There are 4,400 rows, one per product and week, sorted by product and then by we
 - **Reference:** Cohen, M. C., Gras, P.-E., Pentecoste, A., & Zhang, R. (2022). [*Demand Prediction in Retail: A Practical \
 Guide to Leverage Data and Predictive Analytics*](https://doi.org/10.1007/978-3-030-85855-1). Springer Series in Supply Chain Management 14.'''),
 }
-st.set_page_config(page_title='ModelPractice',page_icon=':material/monitoring:',layout='wide')
+st.set_page_config(page_title='MLPractice',page_icon=':material/monitoring:',layout='wide')
 st.html(STYLES)
 st.html(BANNER)
 
@@ -105,7 +105,7 @@ def clear_study(study,label):
 with st.sidebar:
     st.image(ROOT / 'static' / 'urochester-simon-white.svg', width=224,
              alt='University of Rochester, Simon Business School', link='https://simon.rochester.edu/')
-    st.markdown('### ML Workflow Practice',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
+    st.markdown('### ML Workflow',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
     stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',label_visibility='collapsed',help=None)
     if S.project:
@@ -130,13 +130,13 @@ with st.sidebar:
     </style>
     """)
     with st.expander('About the app', icon=':material/info:', key="app_about"):
-        st.markdown('**ModelPractice**')
+        st.markdown('**MLPractice**')
         st.caption('An interactive lab for building, comparing, and interpreting machine learning models.')
         st.markdown('**OMG411 · Supply Chain Analytics**')
         st.markdown('[University of Rochester](https://www.rochester.edu/)  \n[Simon Business School](https://simon.rochester.edu/)')
         st.markdown('**Instructor**  \n[Yaron Shaposhnik](https://yaronshap.github.io/)')
         st.markdown('**Licensing**')
-        st.caption('ModelPractice is released under the [MIT License](https://github.com/ymac344/ModelPractice/blob/main/LICENSE). Third-party components retain their own licenses.')
+        st.caption('MLPractice is released under the [MIT License](https://github.com/ymac344/ModelPractice/blob/main/LICENSE). Third-party components retain their own licenses.')
         st.markdown('[Source code](https://github.com/ymac344/ModelPractice)')
 
 if S.get('_restored_seal'):
