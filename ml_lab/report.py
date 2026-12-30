@@ -37,7 +37,7 @@ def render_plots(plots):
         return [(label, path.read_bytes()) for label, path in zip(plots, paths)]
 
 
-def report(project, state, settings, raw, processed, images, activity):
+def report(project, state, settings, raw, processed, images, activity, session=None, notes=()):
     book = Workbook()
     book.remove(book.active)
     navy, blue = "001E5F", "021BC3"
@@ -103,16 +103,32 @@ def report(project, state, settings, raw, processed, images, activity):
         ws.auto_filter.ref = f"A3:{get_column_letter(n)}{len(frame) + 3}"
         ws.sheet_view.zoomScale = 90
 
+    if session:
+        # A plain two-column table, the same in TimeSeriesPractice, so that files can be read together.
+        ws = book.create_sheet("Session")
+        for r, row in enumerate([("Field", "Value"), *session.items()], 1):
+            for c, value in enumerate(row, 1):
+                cell = cell_at(ws, r, c, value)
+                if r == 1:
+                    cell.font = Font(bold=True, color="FFFFFF")
+                    cell.fill = PatternFill("solid", fgColor=navy)
+        ws.column_dimensions["A"].width = 22
+        ws.column_dimensions["B"].width = 55
     study = state.get("study")
     final = state.get("final")
     runs = state.get("runs", [])
     details = {
         "Project": project["name"],
-        "Description": project.get("description", ""),
         "Data source": state.get("selected_source", ""),
         "Experiments": len(runs),
         "Final test": "Frozen" if final else "Not evaluated",
     }
+    if session:
+        del details["Project"]
+    if notes:
+        details["Notes"] = " ".join(notes)
+    if project.get("description"):
+        details["Description"] = project["description"]
     if study:
         details.update(
             {
@@ -212,7 +228,7 @@ def report(project, state, settings, raw, processed, images, activity):
         )
         sheet(
             "Pipeline",
-            "The Python script reads these settings from pipeline.json.",
+            "Settings of the applied pipeline.",
             [{"Setting": k, "Value": v} for k, v in cfg.items()],
         )
         sheet("Formulas", "Custom feature expressions in calculation order.", cfg.get("formulas", []))
@@ -309,7 +325,7 @@ def report(project, state, settings, raw, processed, images, activity):
               [{"Field":k,"Value":v} for k,v in single["inputs"].items()]
               + [{"Field":"Prediction","Value":single["prediction"]}]
               + [{"Field":"Probability of "+str(k),"Value":v} for k,v in single["probabilities"].items()])
-    sheet("Activity", "Saved project actions in chronological order.", activity)
+    sheet("Activity", "Actions in chronological order.", activity)
     if images:
         ws = book.create_sheet("Plots")
         ws.sheet_view.showGridLines = False
@@ -329,7 +345,8 @@ def report(project, state, settings, raw, processed, images, activity):
     cell_at(overview, start, 1, "Workbook contents").font = Font(bold=True, color=blue, size=12)
     from openpyxl.worksheet.hyperlink import Hyperlink
 
-    for i, ws in enumerate(book.worksheets[1:], start + 1):
+    contents = [ws for ws in book.worksheets if ws.title not in ("Session", "Overview")]
+    for i, ws in enumerate(contents, start + 1):
         link = cell_at(overview, i, 1, ws.title)
         link.hyperlink = Hyperlink(ref=link.coordinate, location=f"'{ws.title}'!A1")
         link.style = "Hyperlink"

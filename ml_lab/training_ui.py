@@ -145,7 +145,7 @@ def training_page(study,save_project,go_stage):
     S.training_controls={key:S[key] for key in S if key.startswith(('run_include_','run_benchmark_','run_tune_','run_values_','run_search_','run_iterations_','run_sampling_','run_nn_')) or key in ('run_label','run_note')}
     if action_with_help('Train selected models','Fit the checked models and compare their scores without using the final test.',type='primary',disabled=locked):
         if not plans:st.error('Select at least one model to consider.')
-        elif len(S.runs)+len(plans)>30:st.error('A study supports 30 completed model searches. Save this workflow and start another study if needed.')
+        elif len(S.runs)+len(plans)>30:st.error('A study supports 30 completed model searches. Export your results, then create a new study to train more.')
         else:
             bar=st.progress(0,text='Starting searches…')
             for i,(name,raw,method,iterations,sampling,fixed) in enumerate(plans):

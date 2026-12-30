@@ -1,45 +1,38 @@
-"""Export the current project as a readable, reloadable archive."""
+"""One Excel file with the session's results."""
 
-import re
+from datetime import datetime
 
 import streamlit as st
 
 from ml_lab import repository as repo
-from ml_lab.archive import build_archive
-from ml_lab.project_ui import STATE_KEYS, save_project
+from ml_lab.archive import build_report
+from ml_lab.portable import STATE_KEYS
+from ml_lab.session import eastern, session_fields
 
 
-def exported():
-    save_project("Exported project ZIP")
-
-
-def archive_bytes(project, work, activity, plots):
+def results_workbook(work, session_id, started, project, activity, plots):
     """Build on the download thread without accessing Streamlit session state."""
-    return build_archive(project, work, activity, plots)[0]
+    session = session_fields(session_id, started, work.get("selected_source", ""))
+    activity = [{**row, "time": eastern(datetime.fromisoformat(row["time"]))} for row in activity]
+    return build_report(project, work, activity, plots, session)
 
 
-def archive_controls():
+def export_controls():
     state = st.session_state
-    project = state.project.copy()
-    details = state.get("draft_controls", {}).get("project", {})
-    for field in ("name", "description"):
-        if "details_" + field in details:
-            project[field] = details["details_" + field].strip()
-    if not 1 <= len(project["name"]) <= 120:
-        st.warning("Enter a project name of 1–120 characters before downloading.")
+    if not state.get("project") or not state.get("runs"):
         return
     work = {k: state[k] for k in STATE_KEYS if k in state}
-    plots = state.get("report_plots", {}).copy()
-    activity = repo.activity_entries(project["id"])
-    name = re.sub(r"[^A-Za-z0-9_-]+", "_", project["name"]).strip("_") or "project"
+    details = (state.session_id, state.session_started, state.project.copy(),
+               repo.activity_entries(state.project["id"]), state.get("report_plots", {}).copy())
     st.download_button(
-        "Download project ZIP",
-        data=lambda: archive_bytes(project, work, activity, plots),
-        file_name=name + "_MLPractice.zip",
-        mime="application/zip",
-        key="sidebar_download_zip",
+        "Export results",
+        data=lambda: results_workbook(work, *details),
+        file_name=f"mlpractice-results-{state.session_id}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key="sidebar_export",
         width="stretch",
-        on_click=exported,
         type="secondary",
-        help="Save and download a private backup with your data (including test labels), settings, results, plots, preprocessing code and activity log. Open report.xlsx to review your work or select the complete ZIP in Project details → Load project to resume.",
+        help="Download one Excel file with your settings, experiment scores, final test, plots and activity. "
+             "It includes your session ID and start time. It can't be loaded back into the app.",
     )
+    st.caption("Session ID: " + state.session_id)

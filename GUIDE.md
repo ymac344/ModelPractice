@@ -10,13 +10,15 @@ In a second terminal run `./run_deployment.sh`, or:
 streamlit run serve_model.py --server.address 127.0.0.1 --server.port 8502
 ```
 
-The main workflow uses project persistence and CSV predictions; the sidebar offers a reloadable ZIP. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
+The main workflow uses project persistence and CSV predictions. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
 
-## Project details
+## Projects
 
-Choose **Create new project** or **Load project**. To resume from a different browser session, select the complete exported ZIP. **Project details** retains the active name and description. **Reset and start a new project** clears the active workspace. Save a ZIP first. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. A green ✓ confirms the save and an amber ↻ indicates changes since the last manual save or ZIP download. Sidebar times use EST (UTC−05:00) year-round. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen. On Streamlit Community Cloud, drafts share the temporary lifetime of the session.
+The app opens at Dataset selection. **On the web, refreshing or closing the page clears your work**, and earlier work cannot be loaded back. After the first model is trained, **Export results** in the sidebar downloads a record of the session (see [Exported results](#exported-results)). Embedding coordinates, experiment scores, final test predictions and batch predictions can also be downloaded as CSV files. To start over, choose another dataset or refresh the page.
 
-For persistent single-user storage, launch with `./run_local.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. The repository shows the selected project's full folder path.
+When the app runs on your computer with local storage (see below), projects are kept on disk. A project takes the name of its dataset. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. A green ✓ confirms the save and an amber ↻ indicates changes since the last manual save. Sidebar times use EST (UTC−05:00) year-round. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen.
+
+For persistent single-user storage, launch with `./run_local.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. Dataset selection then lists **Saved local projects**, with each project's full folder path.
 
 ```text
 projects/
@@ -29,13 +31,13 @@ projects/
       objects/*.skops                    # generated pipelines and fitted estimators
 ```
 
-In local storage mode, expand **Saved local projects** and use **Saved workflow** to select a prior snapshot. Reopening a study whose final test was already revealed restores its committed final workflow rather than reopening model selection. Each new study is tracked separately. **Delete selected project** permanently removes its folder, including datasets, workflow snapshots, models, and activity log. There is no Trash or restore step.
+In local storage mode, expand **Saved local projects** in Dataset selection and use **Saved workflow** to select a prior snapshot. Reopening a study whose final test was already revealed restores its committed final workflow rather than reopening model selection. Each new study is tracked separately. **Delete selected project** permanently removes its folder, including datasets, workflow snapshots, models, and activity log. There is no Trash or restore step.
 
 Datasets are stored as Parquet; definitions and metadata use JSON; estimators use checked skops serialization. Project loading checks the sklearn version and supported estimator types. Keep the `ml_lab` package and matching requirements with saved projects. Copy an entire project directory, including `datasets/`, when backing it up.
 
 ## Modeling workflow
 
-1. **Dataset selection:** choose the built-in e-retailer dataset from Lecture 3, upload CSV/XLSX, or reuse the current project's dataset. The question mark next to the built-in dataset shows its columns and source. Other files in `data/` can be uploaded manually.
+1. **Dataset selection:** choose the built-in e-retailer dataset from Lecture 3, upload CSV/XLSX, or keep the current dataset. The question mark next to the built-in dataset shows its columns and source. Other files in `data/` can be uploaded manually.
 2. **Split & evaluation:** choose the target/task, validation-set evaluation or cross-validation, and random or sequential splitting. Reserve an untouched final test in both modes. Random splits can optionally keep entity groups separate.
 3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
 4. **Preprocessing:** set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
@@ -44,7 +46,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 7. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set. For non-baseline models, the app recalculates SHAP importance and partial dependence on the scored test rows using the refitted model. SHAP uses development rows as its reference. Changing the displayed feature or class leaves the frozen model and scores unchanged.
 8. **Predict:** enter a single observation, load a raw row for editing, or upload a batch for CSV predictions.
 
-The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to preprocessing** to complete exploration, then apply or generate a pipeline to unlock training. Training unlocks Model inspection. Reviewing a model unlocks Final test. Final evaluation unlocks Predict, the last screen. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
+The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to preprocessing** to complete exploration, then apply or generate a pipeline to unlock training. Training unlocks Model inspection. Reviewing a model unlocks Final test. Final evaluation unlocks Predict, the last screen. A loaded project opens at the first unfinished step.
 
 Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Progress is stored with each workflow.
 
@@ -158,7 +160,7 @@ When enabled, imputation, clipping thresholds, scaling and categorical encoding 
 
 Model bundles contain a skops pipeline and JSON metadata, including input schema, software versions, configuration, metrics and a development-data monitoring reference. The loader checks the format, size, sklearn version and supported custom types. Keep the matching environment and `ml_lab` code with the bundle. Load only bundles whose provenance you know; format checks are not an authentication mechanism. Models, category vocabularies and reference statistics can contain information about training data.
 
-Applied workflows are saved in the local project repository and can be resumed after refresh/restart. The separate Prediction Desk keeps its deployment log in session memory; download that log before closing. If hosted remotely, project storage and processing occur on the server, so use a persistent storage volume for projects. Input limits are 20 MB, 10,000 rows, 60 columns and 2–20 classification classes. XLSX uses the first sheet. Explicit numeric conversion treats invalid/nonfinite inputs as missing; passthrough pipelines do not automatically convert values. Empty targets are removed. No automatic outlier deletion, row joins or arbitrary user Python expressions are supported.
+With local storage, applied workflows can be resumed after a refresh or restart. The separate Prediction Desk keeps its deployment log in session memory; download that log before closing. If hosted remotely, project storage and processing occur on the server, so use a persistent storage volume for projects. Input limits are 20 MB, 10,000 rows, 60 columns and 2–20 classification classes. XLSX uses the first sheet. Explicit numeric conversion treats invalid/nonfinite inputs as missing; passthrough pipelines do not automatically convert values. Empty targets are removed. No automatic outlier deletion, row joins or arbitrary user Python expressions are supported.
 
 Monitoring flags are simple teaching heuristics: numeric mean shift > 0.5 reference SD, category total variation > 0.2, or missingness increase > 10 percentage points; a constant numeric reference flags any meaningful mean change. They are not statistical significance tests and do not establish concept drift or worse accuracy.
 
@@ -189,39 +191,20 @@ Numeric and date histograms compare the current value with eligible training row
 
 The training target distribution marks the prediction with a dashed line and shows its percentile or class frequency. Changing the inputs hides the previous prediction until those values are scored.
 
-**Batch prediction** accepts raw CSV or XLSX files. Download the input template if needed. The ZIP includes the last single prediction in the report and the last batch in a CSV when available. Monitoring code remains available in `ml_lab/monitoring.py` for future use.
+**Batch prediction** accepts raw CSV or XLSX files. Download the input template if needed. Monitoring code remains available in `ml_lab/monitoring.py` for future use.
 
 ### Project activity log
 
-MLPractice records saved workflow actions in the background. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Open `activity.log` in the project ZIP or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
+MLPractice records saved workflow actions in the background. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. With local storage, read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
 
 ### Fully connected neural networks
 
 Enable **Neural network (MLP)** under Train & compare. Set the number of hidden layers (1–8), units in each layer (1–512), shared hidden-layer activation (ReLU, tanh, sigmoid, or linear), and initial learning rate. These settings are applied directly using Adam optimization for regression or classification. Regularization and iteration limits remain available for tuning. To search alternative architectures, activations, or learning rates, enable **Tune architecture, activation, or learning rate** and select the corresponding parameters. Search candidates override those direct settings only for the parameters explicitly selected. Network controls persist with the project’s training settings.
 
-### Project ZIP
+### Exported results
 
-Choose **Download project ZIP** in the sidebar. One click saves the workflow and downloads the current archive. Keep the complete archive to reopen it. Extract a separate copy for reading or working in Python. The archive contains the dataset and any reserved test labels, even before model selection ends. Opening those labels early compromises an independent test.
+**Export results** creates `mlpractice-results-<session ID>.xlsx`. The first sheet, Session, has the app name, session ID, the time the session started, the time of the export (both in US Eastern Time) and the dataset. The other sheets appear as work becomes available: overview, partitions, transformations, pipeline settings, training statistics, evaluation, models, hyperparameters, search candidates, fold scores, final test, last single prediction, activity and plots.
 
-| File or directory | Contents |
-|---|---|
-| `activity.log` | Full timestamped project history |
-| `report.xlsx` | Linked overview, partitions, transformations, training statistics, run settings, model parameters, selection and final scores, charts and activity when available |
-| `data/raw/` | Imported source table and study partitions before fitted preprocessing |
-| `data/preprocessed/` | Transformed train, optional validation, test and combined eligible rows |
-| `preprocess.py`, `pipeline.json`, `requirements.txt`, `ml_lab/` | Reproducible preprocessing and supporting Python modules |
-| `plots/` | PNG copies of plots viewed during the study |
-| `project/` | Versioned JSON containing project details, data, settings, split membership, drafts and saved results |
+The session ID is random. It is created when the page opens and stays the same in every export until the page is refreshed or closed. It contains no personal information.
 
-A project can be exported before training. Sections appear as work becomes available. Cross-validation produces training and test files. The study row ID links raw and processed files. Only eligible rows appear in the processed files. Preprocessing uses the current applied configuration, or the committed run for a frozen study. It fits on training rows only. The final evaluation separately refits on all development rows.
-
-To reproduce the CSVs, run these commands in the extracted directory using Python 3.12 or newer.
-
-```bash
-python -m pip install -r requirements.txt
-python preprocess.py
-```
-
-**Load project** reads the reload data, checks the project format and refits estimators from the recorded settings. It preserves the original scores, activity and final-test lock. It does not execute Python files from the archive. A ZIP captures the current project state. Earlier local snapshots remain in local storage. Use only trusted projects. Archives and their reload data are limited to 200 MB each.
-
-To include plot images, local servers need Chrome or Chromium. Streamlit Community Cloud installs Chromium from `packages.txt`. The ZIP’s README.txt lists any unavailable images or preprocessing files.
+Creating a new study or changing the dataset clears the current experiments, so export them first. Plot images need Chrome or Chromium on the server. Streamlit Community Cloud installs Chromium from `packages.txt`. If the images are unavailable, the Overview sheet says so.

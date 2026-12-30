@@ -11,3 +11,4 @@ umap-learn==0.6.0
 kaleido==1.2.0
 Pillow>=11
 shap==0.54.1
+tzdata

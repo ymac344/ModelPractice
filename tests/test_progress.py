@@ -4,20 +4,20 @@ from ml_lab.progress import STAGES, WORKFLOW, complete, invalidate_from, reset_d
 
 def test_split_change_only_flags_completed_dependents_and_can_be_undone():
     state = {'split_dedup': False}
-    complete(state, 'project', 'dataset', 'split', 'pipeline', 'train', 'predict')
-    remember_controls(state, STAGES[2])
+    complete(state, 'dataset', 'split', 'pipeline', 'train', 'predict')
+    remember_controls(state, STAGES[1])
     state['split_dedup'] = True
     actions = []
-    sync_controls(state, STAGES[3], actions.append)
+    sync_controls(state, STAGES[2], actions.append)
     assert actions == ['Autosaved choices']
     assert review_steps(state) == {'split', 'pipeline', 'train', 'predict'}
-    remember_controls(state, STAGES[3])
-    del state['split_dedup']
-    sync_controls(state, STAGES[2], actions.append)
-    assert state['split_dedup']
     remember_controls(state, STAGES[2])
+    del state['split_dedup']
+    sync_controls(state, STAGES[1], actions.append)
+    assert state['split_dedup']
+    remember_controls(state, STAGES[1])
     state['split_dedup'] = False
-    sync_controls(state, STAGES[2], actions.append)
+    sync_controls(state, STAGES[1], actions.append)
     assert not review_steps(state)
 
 
@@ -26,7 +26,7 @@ def test_new_dataset_clears_choices_and_retains_review_until_each_step_is_done()
     complete(state, *(key for key, _ in WORKFLOW))
     reset_dataset(state)
     assert 'draft_controls' not in state and 'split_dedup' not in state
-    assert review_steps(state) == {key for key, _ in WORKFLOW[2:]}
+    assert review_steps(state) == {key for key, _ in WORKFLOW[1:]}
     invalidate_from(state, 'explore')
     complete(state, 'split', 'explore', 'pipeline')
     assert review_steps(state) == {'train', 'inspect', 'final', 'predict'}
@@ -35,9 +35,9 @@ def test_new_dataset_clears_choices_and_retains_review_until_each_step_is_done()
 def test_embedding_checkbox_is_saved_without_marking_model_results_stale():
     state = {'eda_pca_whiten': False, 'eda_embeddings': {'PCA': object()}}
     complete(state, 'explore', 'pipeline', 'train')
-    remember_controls(state, STAGES[3])
+    remember_controls(state, STAGES[2])
     state['eda_pca_whiten'] = True
-    sync_controls(state, STAGES[4], lambda reason: None)
+    sync_controls(state, STAGES[3], lambda reason: None)
     assert state['draft_controls']['explore'] == {'eda_pca_whiten': True}
     assert not review_steps(state)
 
@@ -50,9 +50,9 @@ def test_only_next_step_is_available_and_invalidation_hides_later_steps():
         complete(state, step)
     assert available_stages(state) == STAGES
     invalidate_from(state, 'train')
-    assert available_stages(state) == STAGES[:6]
+    assert available_stages(state) == STAGES[:5]
     complete(state, 'train')
-    assert available_stages(state) == STAGES[:7]
+    assert available_stages(state) == STAGES[:6]
 
 
 def test_restore_honors_saved_progress_even_with_historical_results():
@@ -61,11 +61,11 @@ def test_restore_honors_saved_progress_even_with_historical_results():
                  completed_steps=['project','dataset','split','explore','pipeline'],
                  review_steps=['train'])
     restore_progress(state)
-    assert available_stages(state) == STAGES[:6]
+    assert available_stages(state) == STAGES[:5]
     # Before progressive navigation, users could go directly to training.
-    state['completed_steps'] = ['project','dataset','split','pipeline','train']
+    state['completed_steps'] = ['dataset','split','pipeline','train']
     restore_progress(state)
-    assert available_stages(state) == STAGES[:7]
+    assert available_stages(state) == STAGES[:6]
 
 
 def test_old_export_snapshot_resumes_at_predict():

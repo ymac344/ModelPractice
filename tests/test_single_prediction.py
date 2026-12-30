@@ -93,7 +93,7 @@ def test_single_prediction_and_row_loading(task):
     if task == "Classification":
         np.testing.assert_allclose(list(single["probabilities"].values()), model.predict_proba(raw)[0])
     assert "predict" in at.session_state["completed_steps"]
-    assert len(at.sidebar.radio[0].options) == 9
+    assert len(at.sidebar.radio[0].options) == 8
     assert len(at.metric) == 1
     at.number_input(key="pred_one_field_0").set_value(128.0).run()
     assert not at.metric
