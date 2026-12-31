@@ -30,8 +30,9 @@ from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_d
 from ml_lab.project_ui import saved_projects, ensure_project, save_project, save_indicator, sidebar_time
 from ml_lab.missing import replace_markers, apply_study_markers
 from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
-                        compute_embedding, embedding_scatter)
+                        compute_embedding)
 from ml_lab.pair_plot import can_group, is_categorical, pair_plot
+from ml_lab.embedding_color import can_color_groups, embedding_plot
 
 ROOT=Path(__file__).parent
 UPLOAD='Upload CSV or Excel'
@@ -345,7 +346,12 @@ def embedding_panel(study):
             st.info('Settings changed. Compute the embedding again to update the plot.')
         else:
             result=saved['result']
-            plot(embedding_scatter(study,method,result),width='stretch',key='eda_embedding_plot_'+method)
+            columns=list(study['data'].columns)
+            color=st.selectbox('Color by',columns,index=columns.index(study['target']),key='eda_embedding_color',help='Choose the variable that sets the color of the points. It does not change their positions, so there is no need to compute the embedding again.')
+            groups=can_color_groups(study,color) and st.checkbox(f'Treat {color} as categories',key='eda_embedding_color_group_'+color,help='The numbers of this column may be codes, such as a vendor ID. Check this to get one color per value.')
+            fig,note=embedding_plot(study,method,result,color,groups)
+            plot(fig,width='stretch',key='eda_embedding_plot_'+method)
+            if note:st.caption(note)
             st.caption(f"Showing {len(result['points']):,} of {len(study['train']):,} training rows; {len(result['features'])} predictors; {result['imputed_cells']} missing/nonfinite cells filled with sample medians. Hover to see row IDs.")
             if result['dropped']:st.caption('Constant or all-missing predictors omitted: '+', '.join(result['dropped']))
             for warning in result['warnings']:st.warning(warning)

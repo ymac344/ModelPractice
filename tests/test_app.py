@@ -276,6 +276,12 @@ def test_eda_embedding_controls_and_results():
     next(s for s in at.checkbox if s.label=='Whiten components').check()
     click(at,'Compute embedding')
     assert at.session_state['eda_embeddings']['PCA']['signature']['settings']['parameters']['whiten']
+    color=at.selectbox(key='eda_embedding_color')
+    assert color.label=='Color by' and color.value=='target'
+    saved=at.session_state['eda_embeddings']['PCA']['result']
+    color.set_value(color.options[0]).run();healthy(at)
+    assert at.session_state['eda_embeddings']['PCA']['result'] is saved
+    assert not any('Compute the embedding again' in i.value for i in at.info)
     stage(at,0)
     click(at,'Create study')
     assert 'eda_embeddings' not in at.session_state
