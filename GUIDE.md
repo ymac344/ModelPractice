@@ -201,6 +201,8 @@ Numeric and date histograms compare the current value with eligible training row
 
 The training target distribution marks the prediction with a dashed line and shows its percentile or class frequency. Changing the inputs hides the previous prediction until those values are scored.
 
+Every chart has its own **Filter**. Choose one or more columns, including columns that the model does not use, and then the values to show. Text and columns with few distinct values use a menu, and other numbers and dates use a range. For example, choose `sku` and 30 to see the prices of one product. The line below the button shows the condition, the number of training rows left, and the lowest and highest value of a numeric or date feature. The bars, averages and percentages then describe only these rows. Filters stay when you change the inputs, and they never change the prediction.
+
 **Batch prediction** accepts raw CSV or XLSX files. Download the input template if needed. Monitoring code remains available in `ml_lab/monitoring.py` for future use.
 
 ### Project activity log

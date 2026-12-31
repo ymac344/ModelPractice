@@ -11,7 +11,7 @@ from ml_lab.display import dataframe, display_value, plot
 from ml_lab.feature_steps import binary_labels, filtered_study, lag_requests, parse_dates, prepare_rows
 from ml_lab.lag_history import with_known_history
 from ml_lab.missing import replace_markers
-from ml_lab.prediction_ui import comparison_chart, input_kind, show_target, training_outcomes
+from ml_lab.prediction_ui import comparison_chart, filtered_rows, input_kind, plain_text, show_target, training_outcomes
 from ml_lab.progress import complete
 from ml_lab.row_labels import label as plain_label
 
@@ -19,11 +19,6 @@ from ml_lab.row_labels import label as plain_label
 LOADED = "pred_one_loaded"
 SHOWN = "pred_one_shown"
 WIDTHS = [2, 2, 3]
-
-
-def plain_text(text):
-    """Column names and values can contain Markdown characters such as underscores."""
-    return "".join("\\" + c if c in "\\`*_{}[]<>()#+-.!|~$:^" else c for c in str(text))
 
 
 def field_value(value, kind, boolean=False):
@@ -126,7 +121,7 @@ def feature_charts(study, model, cfg, train, fields, entries):
         help="Each group includes training rows with the same category or values in the same interval. Differences can reflect other features that vary across groups.",
     )
     st.caption(
-        "Bars count training rows. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers."
+        "Bars count training rows. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers. Use Filter to limit a plot to some rows, such as one product."
     )
     label = None
     if classification:
@@ -152,7 +147,11 @@ def feature_charts(study, model, cfg, train, fields, entries):
         current = replace_markers(pd.DataFrame({name: [current]}), cfg.get("missing_rules"))[name].iloc[0]
         with cols[i % len(cols)].container(border=True):
             st.markdown("**" + plain_text(name) + "**")
-            fig, summary = comparison_chart(train[name], current, kind, cached[2], rates=classification,
+            rows, conditions = filtered_rows(train, name, kind, f"pred_one_filter_{i}")
+            if rows.empty:
+                continue
+            fig, summary = comparison_chart(rows[name], current, kind, cached[2].loc[rows.index], rates=classification,
+                                            scope="filtered training" if conditions else "training",
                                             line_text=f"{escape(str(name))} = {escape(plain_label(entries[name]))}")
             st.caption(summary)
             if fig is not None:
@@ -161,7 +160,7 @@ def feature_charts(study, model, cfg, train, fields, entries):
                     key=f"pred_chart_{i}",
                     width="stretch",
                     config={"displayModeBar": False},
-                    report_title=f"Observation · {name}" + (f" · class {label}" if classification else ""),
+                    report_title=f"Observation · {name}" + (f" · class {label}" if classification else "") + (" · filtered" if conditions else ""),
                     alt=f"Training distribution of {name} with observed and predicted group averages. {summary}",
                     record=pd.notna(current),
                 )
