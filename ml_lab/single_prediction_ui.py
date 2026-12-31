@@ -7,6 +7,7 @@ import streamlit as st
 from ml_lab.artifacts import predict_batch
 from ml_lab.display import dataframe, display_value, plot
 from ml_lab.feature_steps import binary_labels, filtered_study, lag_requests, parse_dates, prepare_rows
+from ml_lab.lag_history import with_known_history
 from ml_lab.missing import replace_markers
 from ml_lab.prediction_ui import comparison_chart, input_kind, show_target, training_outcomes
 from ml_lab.progress import complete
@@ -197,8 +198,7 @@ def single_prediction(study, model, meta, save):
     if lags:
         keys = dict.fromkeys(k for lag in lags.values() for k in (*lag.get("match", []), lag["time"]))
         st.caption(
-            f"Earlier values of {', '.join(map(plain_text, lags))} are not in the table. The app uses the most recent ones in the data that the model was fitted on, by {' and '.join(map(plain_text, keys))}. "
-            "To supply later periods, use Batch prediction."
+            f"Earlier values of {', '.join(map(plain_text, lags))} are not in the table. The app looks them up in the dataset, by {' and '.join(map(plain_text, keys))}."
         )
     submit = st.button(
         "Predict observation",
@@ -207,7 +207,7 @@ def single_prediction(study, model, meta, save):
     )
     if submit:
         try:
-            scored = predict_batch(model, meta, pd.DataFrame([raw_values(fields, entries, source)]))
+            scored = predict_batch(with_known_history(model, meta, study["data"]), meta, pd.DataFrame([raw_values(fields, entries, source)]))
             if scored.empty:
                 raise ValueError("The pipeline excludes this row. Fill the required missing values.")
             state.single_result = {
@@ -247,5 +247,5 @@ def single_prediction(study, model, meta, save):
     with distribution:
         show_target(train, meta["target"], last["prediction"], study["task"] == "Classification")
     if lags:
-        st.caption("Earlier values used in this prediction: " + earlier_values(model, meta, raw_values(fields, entries, source)))
+        st.caption("Earlier values used in this prediction: " + earlier_values(with_known_history(model, meta, study["data"]), meta, raw_values(fields, entries, source)))
     feature_charts(study, model, cfg, train, fields, entries)
