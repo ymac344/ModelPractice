@@ -1,4 +1,4 @@
-"""Let students limit one chart to the training rows that they choose, such as one product."""
+"""Let students limit one chart to the rows that they choose, such as one product."""
 import pandas as pd
 import streamlit as st
 
@@ -103,7 +103,7 @@ def chart_filter(rows, key):
     keep = pd.Series(True, index=rows.index)
     texts = []
     with st.popover('Filter', icon=':material/filter_alt:', key=key + '_box',
-                    help='Choose which training rows this plot shows. The prediction does not change.'):
+                    help='Choose which rows this plot shows. The prediction does not change.'):
         chosen = st.multiselect('Columns to filter by', list(names), key=columns_key, placeholder='Choose columns',
                                 help='Choose one or more columns, then the values to show. A row must meet every condition.')
         for name in chosen:
@@ -118,7 +118,7 @@ def chart_filter(rows, key):
 
 def filter_note(text, shown, total, values, kind):
     """What the filter keeps, with the lowest and highest value of a numeric or date column."""
-    note = f'Filter: {text} · {shown:,} of {total:,} training rows'
+    note = f'Filter: {text} · {shown:,} of {total:,} rows'
     if kind not in ('Numeric', 'Date') or pd.api.types.is_bool_dtype(values):
         return note
     known = (parse_dates(values) if kind == 'Date' else pd.to_numeric(values, errors='coerce')).dropna()

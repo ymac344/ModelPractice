@@ -8,10 +8,10 @@ import streamlit as st
 
 from ml_lab.artifacts import predict_batch
 from ml_lab.display import dataframe, display_value, plot
-from ml_lab.feature_steps import binary_labels, filtered_study, lag_requests, parse_dates, prepare_rows
+from ml_lab.feature_steps import binary_labels, lag_requests, parse_dates, prepare_rows
 from ml_lab.lag_history import with_known_history
 from ml_lab.missing import replace_markers
-from ml_lab.prediction_ui import comparison_chart, filtered_rows, input_kind, plain_text, show_target, training_outcomes
+from ml_lab.prediction_ui import comparison_chart, filtered_rows, input_kind, learned_outcomes, learned_rows, plain_text, show_target
 from ml_lab.progress import complete
 from ml_lab.row_labels import label as plain_label
 
@@ -114,14 +114,14 @@ def changed_features(fields, entries, source, loaded):
     ]
 
 
-def feature_charts(study, model, cfg, train, fields, entries):
+def feature_charts(study, model, cfg, known, fields, entries):
     classification = study["task"] == "Classification"
     st.markdown(
         "**Feature distributions and averages**",
-        help="Each group includes training rows with the same category or values in the same interval. Differences can reflect other features that vary across groups.",
+        help="Each group includes the rows with the same category or values in the same interval. Differences can reflect other features that vary across groups.",
     )
     st.caption(
-        "Bars count training rows. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers. Use Filter to limit a plot to some rows, such as one product."
+        "The plots show the data that the final model learned from: the training and validation rows, never the test rows. Bars count rows. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers. Use Filter to limit a plot to some rows, such as one product."
     )
     label = None
     if classification:
@@ -133,10 +133,10 @@ def feature_charts(study, model, cfg, train, fields, entries):
             key="pred_one_class",
             help="Compare the share of actual outcomes in this class with the model’s average probability or predicted share. This choice does not change the prediction.",
         )
-    cached = st.session_state.get("pred_training_averages")
+    cached = st.session_state.get("pred_learned_averages")
     if cached is None or cached[0] is not model or cached[1] != label:
-        cached = (model, label, training_outcomes(model, train, study["target"], label))
-        st.session_state["pred_training_averages"] = cached
+        cached = (model, label, learned_outcomes(model, known, study["target"], label))
+        st.session_state["pred_learned_averages"] = cached
     cols = st.columns(min(2, len(fields)))
     for i, (name, kind, _) in enumerate(fields):
         current = entries[name]
@@ -147,11 +147,11 @@ def feature_charts(study, model, cfg, train, fields, entries):
         current = replace_markers(pd.DataFrame({name: [current]}), cfg.get("missing_rules"))[name].iloc[0]
         with cols[i % len(cols)].container(border=True):
             st.markdown("**" + plain_text(name) + "**")
-            rows, conditions = filtered_rows(train, name, kind, f"pred_one_filter_{i}")
+            rows, conditions = filtered_rows(known, name, kind, f"pred_one_filter_{i}")
             if rows.empty:
                 continue
             fig, summary = comparison_chart(rows[name], current, kind, cached[2].loc[rows.index], rates=classification,
-                                            scope="filtered training" if conditions else "training",
+                                            filtered=bool(conditions),
                                             line_text=f"{escape(str(name))} = {escape(plain_label(entries[name]))}")
             st.caption(summary)
             if fig is not None:
@@ -161,7 +161,7 @@ def feature_charts(study, model, cfg, train, fields, entries):
                     width="stretch",
                     config={"displayModeBar": False},
                     report_title=f"Observation · {name}" + (f" · class {label}" if classification else "") + (" · filtered" if conditions else ""),
-                    alt=f"Training distribution of {name} with observed and predicted group averages. {summary}",
+                    alt=f"Distribution of {name} with observed and predicted group averages. {summary}",
                     record=pd.notna(current),
                 )
 
@@ -252,7 +252,7 @@ def single_prediction(study, model, meta, save):
         st.info("The values changed after the last prediction. Click **Predict observation** to update the results.")
         return
 
-    train = study["data"].iloc[filtered_study(study, cfg, ("train",))["train"]]
+    known = learned_rows(study, cfg)
     result, distribution = st.columns([1, 2])
     with result:
         st.metric("Predicted " + meta["target"], display_value(last["prediction"]))
@@ -269,7 +269,7 @@ def single_prediction(study, model, meta, save):
                 width="stretch",
             )
     with distribution:
-        show_target(train, meta["target"], last["prediction"], study["task"] == "Classification")
+        show_target(known, meta["target"], last["prediction"], study["task"] == "Classification")
     if lags:
         st.caption("Earlier values used in this prediction: " + earlier_values(with_known_history(model, meta, study["data"]), meta, raw_values(fields, entries, source)))
-    feature_charts(study, model, cfg, train, fields, entries)
+    feature_charts(study, model, cfg, known, fields, entries)

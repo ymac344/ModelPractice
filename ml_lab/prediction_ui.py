@@ -1,4 +1,4 @@
-"""Charts that compare one observation with the training rows."""
+"""Charts that compare one observation with the rows that the final model learned from."""
 
 from html import escape
 
@@ -9,7 +9,7 @@ import streamlit as st
 
 from ml_lab.chart_filter import chart_filter, filter_note
 from ml_lab.display import display_value, plot
-from ml_lab.feature_steps import binary_labels, parse_dates
+from ml_lab.feature_steps import binary_labels, filtered_study, parse_dates
 from ml_lab.visuals import BLUE, GOLD, NAVY, SKY
 
 
@@ -27,11 +27,13 @@ def input_kind(name, cfg):
     return "Numeric" if name in cfg["numeric"] else "Categorical"
 
 
-def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_text=None, scope="training"):
-    """Aggregate the training distribution without sending individual rows to the chart.
+def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_text=None, filtered=False):
+    """Aggregate the distribution without sending individual rows to the chart.
 
-    The scope names the rows in the text, such as "filtered training".
+    The series holds the rows that the model learned from, or the filtered part of them.
     """
+    rows_text = "the filtered rows" if filtered else "the rows that the model learned from"
+    values_text = "the filtered values" if filtered else "the values that the model learned from"
     fig = go.Figure()
     marker = None
     if kind in ("Categorical", "Binary"):
@@ -54,12 +56,12 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_te
         if current is not None:
             share = 100 * shown[current] / len(series)
             summary = (
-                f"{share:.3f}% of {scope} rows have this value."
+                f"{share:.3f}% of {rows_text} have this value."
                 if shown[current]
-                else f"This value was absent from the {scope} rows."
+                else f"This value does not appear in {rows_text}."
             )
         else:
-            summary = f"{labels.isna().mean():.3%} of {scope} rows are missing."
+            summary = f"Missing in {labels.isna().mean():.3%} of {rows_text}."
         fig.add_bar(
             x=list(range(len(names))),
             y=heights,
@@ -89,7 +91,7 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_te
         valid = parsed.dropna()
         point = convert(pd.Series([value])).iloc[0]
         if valid.empty:
-            return None, f"No valid {scope} values to compare."
+            return None, f"No valid values to compare in {rows_text}."
         numbers = valid.map(lambda x: x.timestamp()).to_numpy() if dates else valid.to_numpy(dtype=float)
         counts, edges = np.histogram(numbers, bins=min(18, valid.nunique()))
         groups = pd.Series(np.searchsorted(edges[1:-1], numbers, side="right"), index=valid.index)
@@ -100,16 +102,17 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_te
             y=counts,
             width=np.diff(edges) * (1000 if dates else 1) * 0.95,
             marker_color=BLUE,
-            hovertemplate="%{y} " + scope + " rows<extra></extra>",
+            hovertemplate="%{y} rows<extra></extra>",
         )
         if pd.isna(point):
-            summary = f"Missing or invalid · {parsed.isna().mean():.3%} of {scope} rows."
+            summary = f"Missing or invalid in {parsed.isna().mean():.3%} of {rows_text}."
         else:
+            range_text = "the filtered range" if filtered else "the range that the model learned from"
             fraction = (valid <= point).mean()
-            summary = f"{fraction:.3%} of valid {scope} values are at or below this value."
+            summary = f"{fraction:.3%} of {values_text} are at or below this value."
             if point < valid.min() or point > valid.max():
                 low, high = (f"{x:%Y-%m-%d}" if dates else display_value(x) for x in (valid.min(), valid.max()))
-                summary += f" Outside the {scope} range ({low} to {high})."
+                summary += f" Outside {range_text} ({low} to {high})."
                 line_text = line_text and line_text + "<br>(beyond the edge of the plot)"
             position = point.timestamp() if dates else float(point)
             # Keep the distribution readable even for far-outside observations.
@@ -201,50 +204,56 @@ def add_averages(fig, groups, outcomes, rates):
     )
 
 
-def training_outcomes(model, train, target, label=None):
-    """Use a frozen model's in-sample outputs on eligible training rows only."""
-    inputs = train.drop(columns=target)
+def learned_rows(study, cfg):
+    """The training and validation rows that the final fit used. Test rows never appear in the plots."""
+    parts = filtered_study(study, cfg, ("train", "val"))
+    return study["data"].iloc[np.concatenate([parts["train"], parts["val"]]).astype(int)]
+
+
+def learned_outcomes(model, known, target, label=None):
+    """Use a frozen model's in-sample outputs on the rows that it learned from."""
+    inputs = known.drop(columns=target)
     if label is None:
         return pd.DataFrame(
             {
-                "Observed": train[target].astype(float),
+                "Observed": known[target].astype(float),
                 "Predicted": model.predict(inputs),
             },
-            index=train.index,
+            index=known.index,
         )
-    actual = train[target].eq(label).astype(float)
+    actual = known[target].eq(label).astype(float)
     if hasattr(model, "predict_proba"):
         predictions = model.predict_proba(inputs)[:, list(model.classes_).index(label)]
         return pd.DataFrame(
             {"Observed share": actual, "Mean probability": predictions},
-            index=train.index,
+            index=known.index,
         )
     return pd.DataFrame(
         {
             "Observed share": actual,
             "Predicted share": (model.predict(inputs) == label).astype(float),
         },
-        index=train.index,
+        index=known.index,
     )
 
 
-def filtered_rows(train, name, kind, key):
+def filtered_rows(known, name, kind, key):
     """Show the chart's filter and what it keeps."""
-    rows, conditions = chart_filter(train, key)
+    rows, conditions = chart_filter(known, key)
     if rows.empty:
-        st.info("No training rows match this filter. Change or remove a condition to see the plot.")
+        st.info("No rows match this filter. Change or remove a condition to see the plot.")
     elif conditions:
-        st.caption(plain_text(filter_note(conditions, len(rows), len(train), rows[name], kind)))
+        st.caption(plain_text(filter_note(conditions, len(rows), len(known), rows[name], kind)))
     return rows, conditions
 
 
-def show_target(train, target, current, classification):
+def show_target(known, target, current, classification):
     st.markdown(
-        "**Training target distribution**",
-        help="Compare the prediction with the outcomes observed in training. The dashed line marks the prediction, clipped to the nearest edge if outside the range.",
+        "**Target distribution**",
+        help="Compare the prediction with the outcomes that the model learned from. The dashed line marks the prediction, clipped to the nearest edge if outside the range.",
     )
     kind = "Categorical" if classification else "Numeric"
-    rows, conditions = filtered_rows(train, target, kind, "pred_one_filter_target")
+    rows, conditions = filtered_rows(known, target, kind, "pred_one_filter_target")
     if rows.empty:
         return
     fig, summary = comparison_chart(
@@ -252,7 +261,7 @@ def show_target(train, target, current, classification):
         current,
         kind,
         line_text=f"Predicted {escape(str(target))} = {escape(display_value(current))}" if current is not None else None,
-        scope="filtered training" if conditions else "training",
+        filtered=bool(conditions),
     )
     if fig is None:
         st.caption(summary)
@@ -267,9 +276,9 @@ def show_target(train, target, current, classification):
         key="pred_target_chart",
         width="stretch",
         config={"displayModeBar": False},
-        report_title=f"Training target · {target}" + (" · filtered" if conditions else ""),
+        report_title=f"Target distribution · {target}" + (" · filtered" if conditions else ""),
         record=current is not None,
-        alt=f"Training distribution of {target}. "
+        alt=f"Distribution of {target} in the rows that the model learned from. "
         + (
             f"Prediction {display_value(current)}. {summary}" if current is not None else "No prediction yet."
         ),

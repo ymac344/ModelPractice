@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from ml_lab import repository
 from ml_lab.engine import default_config, final_fit, split_study
-from ml_lab.prediction_ui import comparison_chart
+from ml_lab.prediction_ui import comparison_chart, learned_rows
 from ml_lab.search import train_search
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -81,15 +81,16 @@ def test_single_prediction_and_row_loading(task):
     single = at.session_state["single_result"]
     assert "target" not in single["inputs"]
     plots = at.session_state["report_plots"]
-    target = json.loads(next(v for k, v in plots.items() if "Training target" in k))
+    target = json.loads(next(v for k, v in plots.items() if "Target distribution" in k))
     marker = target["layout"]["shapes"][0]
     assert marker["line"]["dash"] == "dash"
     if task == "Regression":
         assert marker["x0"] == pytest.approx(single["prediction"])
     else:
         assert target["layout"]["xaxis"]["ticktext"][marker["x0"]] == single["prediction"]
-    averages = at.session_state["pred_training_averages"][2]
-    assert list(averages.index) == list(state["study"]["train"])
+    averages = at.session_state["pred_learned_averages"][2]
+    assert list(averages.index) == list(state["final"]["reference"].index)
+    assert not set(averages.index) & set(state["study"]["test"])
     raw = state["source_data"].iloc[[6]]
     model = state["final"]["pipeline"]
     assert single["prediction"] == model.predict(raw)[0]
@@ -106,7 +107,7 @@ def test_single_prediction_and_row_loading(task):
     assert any("values changed" in i.value for i in at.info)
     click(at, "Predict observation")
     assert at.session_state["single_result"]["inputs"]["price"] == 128.0
-    assert any("Outside the training range (" in c.value for c in at.caption)
+    assert any("Outside the range that the model learned from (" in c.value for c in at.caption)
     assert any("original row 7. You changed price," in c.value for c in at.caption)
     click(at, "Load observation")
     assert not at.get("plotly_chart") and at.number_input(key="pred_one_field_0").value == 6.0
@@ -164,7 +165,7 @@ def test_histograms_and_rare_category():
     assert sum(category.data[0].y) == 11
     assert "9.091%" in summary
     _, summary = comparison_chart(pd.Series(["a", "b"]), "unseen", "Categorical")
-    assert "absent" in summary
+    assert "does not appear" in summary
 
 
 def test_training_averages_follow_histogram_bins_and_ignore_missing_values():
@@ -186,11 +187,11 @@ def test_training_averages_follow_histogram_bins_and_ignore_missing_values():
 def test_class_averages_without_probabilities():
     from sklearn.svm import SVC
 
-    from ml_lab.prediction_ui import training_outcomes
+    from ml_lab.prediction_ui import learned_outcomes
 
     train = pd.DataFrame({"x": [1, 2, 3, 4], "class": ["a", "a", "b", "b"]})
     model = SVC().fit(train[["x"]], train["class"])
-    rates = training_outcomes(model, train, "class", "a")
+    rates = learned_outcomes(model, train, "class", "a")
     assert list(rates["Observed share"]) == [1, 1, 0, 0]
     assert list(rates["Predicted share"]) == list(model.predict(train[["x"]]) == "a")
 
@@ -223,6 +224,7 @@ def test_single_prediction_matches_final_test_with_lags(missing):
         "price": dict(missing="Keep missing", steps=[], lag=lag)})
     final = final_fit(study, {**train_search(study, cfg, "Decision tree", {}), "id": "R01"})
     meta = {"config": cfg, "features": ["week", "price", "sku"]}
+    np.testing.assert_array_equal(learned_rows(study, cfg).index, final["reference"].index)
     before = {k: list(v) for k, v in final["pipeline"].named_steps["features"].fitted_["lag_history"].items()}
     model = with_known_history(final["pipeline"], meta, study["data"])
     singles = [predict_batch(model, meta, study["data"].loc[[i], meta["features"]])["prediction"].iloc[0] for i in final["test_ids"]]
