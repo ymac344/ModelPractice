@@ -12,6 +12,7 @@ from ml_lab.display import dataframe, plot
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
 from ml_lab.search import parameter_options, parameter_specs, train_search
 from ml_lab.comparison import comparison_panel, include_experiment, name_problem
+from ml_lab.search_table import highlighted, sorted_results
 from ml_lab.progress import complete, invalidate_from
 
 
@@ -191,7 +192,7 @@ def inspection_page(study,go_stage,plot_diagnostics):
         st.json({'selected_parameters':run['params'],'pipeline':run['config']})
         for warning in run['warnings']:st.warning(warning)
     if run.get('search_results'):
-        results=pd.DataFrame(run['search_results']).sort_values('Rank')
+        results,selected=sorted_results(run['search_results'])
         if run['name']=='Baseline':
             st.subheader('Benchmark scores',help='Rank 1 is the best selection score. Ties share a rank.')
             def benchmark_label(params):
@@ -201,8 +202,8 @@ def inspection_page(study,go_stage,plot_diagnostics):
             results=results.rename(columns={'Parameters':'Benchmark','Selection score':run['cv_metric']})
         else:
             st.subheader('Hyperparameter search results')
-        dataframe(results,hide_index=True,width='stretch')
-        st.caption(f"{run['search_method']} · {run['search_candidates']} candidate(s) · {run['evaluation']}")
+        st.dataframe(highlighted(results,selected),hide_index=True,width='stretch')
+        st.caption(f"The highlighted row has the best score and is the one used. {run['search_method']} · {run['search_candidates']} candidate(s) · {run['evaluation']}")
     original_rows = len(study['train']) + len(study['val'])
     study = filtered_study(study, run['config'])
     if len(study['train']) + len(study['val']) != original_rows:
