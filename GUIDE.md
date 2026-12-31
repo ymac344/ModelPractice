@@ -105,7 +105,7 @@ The objective is MAE for regression (lower is better) and balanced accuracy for 
 
 ## Inspecting a model
 
-Select an experiment in **6 · Model inspection**. The screen uses the pipeline and fitted model from that run, even if you have changed your pipeline since training. The final test stays sealed.
+Select an experiment in **6 · Model inspection**. The screen uses the pipeline and fitted model from that run, even if you have changed your pipeline since training. The final test stays sealed. Point at a dot in an error chart to see which row it is: the app shows the columns whose names end in an identifier (`sku`, `id`) or a time word (`week`, `date`), even if the model doesn't use them. If there are none, it shows the row ID.
 
 - For regression, compare predictions with actual outcomes. A positive residual means the model underpredicted. Use the residual histogram to spot large errors and the scatter plots to look for patterns.
 - For classification, inspect the confusion matrix. Binary tasks also show ROC and precision–recall curves. Choose a class for the feature explanations. These explain predicted probability when available and the decision score otherwise.
