@@ -3,7 +3,8 @@ import copy
 import numpy as np
 import pandas as pd
 
-from ml_lab.eda import can_group, is_categorical, numeric_predictors, pair_plot, pair_scatter, rank_class_pairs
+from ml_lab.eda import numeric_predictors, pair_scatter, rank_class_pairs
+from ml_lab.pair_plot import can_group, is_categorical, pair_plot
 from ml_lab.engine import split_study
 
 
