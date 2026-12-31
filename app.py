@@ -25,6 +25,7 @@ from ml_lab.export_ui import export_controls
 from ml_lab.session import start_session
 from ml_lab.training_ui import training_page
 from ml_lab.inspection_ui import inspection_page
+from ml_lab.row_labels import row_labels
 from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
@@ -583,21 +584,23 @@ def plot_diagnostics(model,frame,target,task,*,extended=False,predictions=None):
     pred=model.predict(frame) if predictions is None else predictions
     if task=='Regression':
         vals=pd.DataFrame({'Actual':frame[target].to_numpy(),'Predicted':pred});vals['Residual']=vals.Actual-vals.Predicted
+        labels=row_labels(frame,target)
+        points=vals.assign(**labels);hover=list(labels)
         a,b=st.columns(2)
         a.markdown('**Actual vs. predicted**',help='Points near the diagonal are accurate. Points above it are overpredictions, and points below it are underpredictions.')
         b.markdown('**Residuals**',help='Actual minus predicted. Curves suggest missed patterns. A widening spread means errors grow with predictions.')
-        fig=px.scatter(vals,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=[BLUE])
+        fig=px.scatter(points,hover_data=hover,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=[BLUE])
         lo=min(vals.Actual.min(),vals.Predicted.min());hi=max(vals.Actual.max(),vals.Predicted.max())
         fig.add_shape(type='line',x0=lo,x1=hi,y0=lo,y1=hi,line=dict(dash='dash',color=GOLD))
         plot(fig,container=a,width='stretch',alt='Actual and predicted outcomes compared with perfect agreement.')
-        residuals=px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=[BLUE])
+        residuals=px.scatter(points,hover_data=hover,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=[BLUE])
         residuals.add_hline(y=0,line_dash='dash',line_color=GOLD)
         plot(residuals,container=b,width='stretch',alt='Prediction errors across fitted values, centered on a zero reference line.')
         if extended:
             a,b=st.columns(2)
             a.markdown('**Actual vs. residuals**',help='Positive errors mean underprediction. Look for extreme outcomes where the model consistently misses high or low.')
             b.markdown('**Residual distribution**',help='A narrow peak near zero indicates small errors. Long tails reveal unusually large misses.')
-            actual=px.scatter(vals,x='Actual',y='Residual',opacity=.6,color_discrete_sequence=[BLUE])
+            actual=px.scatter(points,hover_data=hover,x='Actual',y='Residual',opacity=.6,color_discrete_sequence=[BLUE])
             actual.add_hline(y=0,line_dash='dash',line_color=GOLD)
             plot(actual,container=a,alt='Residuals by observed outcome. Positive values indicate underprediction.')
             hist=px.histogram(vals,x='Residual',nbins=30,color_discrete_sequence=[BLUE])
