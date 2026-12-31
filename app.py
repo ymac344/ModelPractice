@@ -23,7 +23,8 @@ from ml_lab.feature_ui import feature_editor
 from ml_lab.inspection import explain_model
 from ml_lab.export_ui import export_controls
 from ml_lab.session import start_session
-from ml_lab.training_ui import training_page, inspection_page
+from ml_lab.training_ui import training_page
+from ml_lab.inspection_ui import inspection_page
 from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
