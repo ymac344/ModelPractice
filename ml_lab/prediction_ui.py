@@ -7,9 +7,15 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from ml_lab.chart_filter import chart_filter, filter_note
 from ml_lab.display import display_value, plot
 from ml_lab.feature_steps import binary_labels, parse_dates
 from ml_lab.visuals import BLUE, GOLD, NAVY, SKY
+
+
+def plain_text(text):
+    """Column names and values can contain Markdown characters such as underscores."""
+    return "".join("\\" + c if c in "\\`*_{}[]<>()#+-.!|~$:^" else c for c in str(text))
 
 
 def input_kind(name, cfg):
@@ -21,8 +27,11 @@ def input_kind(name, cfg):
     return "Numeric" if name in cfg["numeric"] else "Categorical"
 
 
-def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_text=None):
-    """Aggregate the training distribution without sending individual rows to the chart."""
+def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_text=None, scope="training"):
+    """Aggregate the training distribution without sending individual rows to the chart.
+
+    The scope names the rows in the text, such as "filtered training".
+    """
     fig = go.Figure()
     marker = None
     if kind in ("Categorical", "Binary"):
@@ -45,12 +54,12 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_te
         if current is not None:
             share = 100 * shown[current] / len(series)
             summary = (
-                f"{share:.3f}% of training rows have this value."
+                f"{share:.3f}% of {scope} rows have this value."
                 if shown[current]
-                else "This value was absent from training."
+                else f"This value was absent from the {scope} rows."
             )
         else:
-            summary = f"{labels.isna().mean():.3%} of training rows are missing."
+            summary = f"{labels.isna().mean():.3%} of {scope} rows are missing."
         fig.add_bar(
             x=list(range(len(names))),
             y=heights,
@@ -80,7 +89,7 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_te
         valid = parsed.dropna()
         point = convert(pd.Series([value])).iloc[0]
         if valid.empty:
-            return None, "No valid training values to compare."
+            return None, f"No valid {scope} values to compare."
         numbers = valid.map(lambda x: x.timestamp()).to_numpy() if dates else valid.to_numpy(dtype=float)
         counts, edges = np.histogram(numbers, bins=min(18, valid.nunique()))
         groups = pd.Series(np.searchsorted(edges[1:-1], numbers, side="right"), index=valid.index)
@@ -91,16 +100,16 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_te
             y=counts,
             width=np.diff(edges) * (1000 if dates else 1) * 0.95,
             marker_color=BLUE,
-            hovertemplate="%{y} training rows<extra></extra>",
+            hovertemplate="%{y} " + scope + " rows<extra></extra>",
         )
         if pd.isna(point):
-            summary = f"Missing or invalid · {parsed.isna().mean():.3%} of training rows."
+            summary = f"Missing or invalid · {parsed.isna().mean():.3%} of {scope} rows."
         else:
             fraction = (valid <= point).mean()
-            summary = f"{fraction:.3%} of valid training values are at or below this value."
+            summary = f"{fraction:.3%} of valid {scope} values are at or below this value."
             if point < valid.min() or point > valid.max():
                 low, high = (f"{x:%Y-%m-%d}" if dates else display_value(x) for x in (valid.min(), valid.max()))
-                summary += f" Outside the training range ({low} to {high})."
+                summary += f" Outside the {scope} range ({low} to {high})."
                 line_text = line_text and line_text + "<br>(beyond the edge of the plot)"
             position = point.timestamp() if dates else float(point)
             # Keep the distribution readable even for far-outside observations.
@@ -219,16 +228,31 @@ def training_outcomes(model, train, target, label=None):
     )
 
 
+def filtered_rows(train, name, kind, key):
+    """Show the chart's filter and what it keeps."""
+    rows, conditions = chart_filter(train, key)
+    if rows.empty:
+        st.info("No training rows match this filter. Change or remove a condition to see the plot.")
+    elif conditions:
+        st.caption(plain_text(filter_note(conditions, len(rows), len(train), rows[name], kind)))
+    return rows, conditions
+
+
 def show_target(train, target, current, classification):
     st.markdown(
         "**Training target distribution**",
         help="Compare the prediction with the outcomes observed in training. The dashed line marks the prediction, clipped to the nearest edge if outside the range.",
     )
+    kind = "Categorical" if classification else "Numeric"
+    rows, conditions = filtered_rows(train, target, kind, "pred_one_filter_target")
+    if rows.empty:
+        return
     fig, summary = comparison_chart(
-        train[target],
+        rows[target],
         current,
-        "Categorical" if classification else "Numeric",
+        kind,
         line_text=f"Predicted {escape(str(target))} = {escape(display_value(current))}" if current is not None else None,
+        scope="filtered training" if conditions else "training",
     )
     if fig is None:
         st.caption(summary)
@@ -243,7 +267,7 @@ def show_target(train, target, current, classification):
         key="pred_target_chart",
         width="stretch",
         config={"displayModeBar": False},
-        report_title=f"Training target · {target}",
+        report_title=f"Training target · {target}" + (" · filtered" if conditions else ""),
         record=current is not None,
         alt=f"Training distribution of {target}. "
         + (
