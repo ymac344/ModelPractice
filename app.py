@@ -26,7 +26,7 @@ from ml_lab.session import start_session
 from ml_lab.training_ui import training_page
 from ml_lab.inspection_ui import inspection_page
 from ml_lab.row_labels import row_labels
-from ml_lab.observation_ui import single_prediction
+from ml_lab.single_prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
 from ml_lab.project_ui import saved_projects, ensure_project, save_project, save_indicator, sidebar_time

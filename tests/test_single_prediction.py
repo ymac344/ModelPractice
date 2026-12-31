@@ -156,7 +156,7 @@ def test_class_averages_without_probabilities():
 
 
 def test_editors_return_the_original_types():
-    from ml_lab.observation_ui import field_value, raw_values
+    from ml_lab.single_prediction_ui import field_value, raw_values
 
     source = pd.DataFrame({"promo": [True, False], "sku": [30, 31], "count": [2, 3], "price": [1.5, np.nan], "color": ["a", None]})
     fields = [("promo", "Numeric", ""), ("sku", "Categorical", ""), ("count", "Numeric", ""), ("price", "Numeric", ""), ("color", "Categorical", "")]
@@ -165,3 +165,26 @@ def test_editors_return_the_original_types():
         restored = pd.DataFrame([raw_values(fields, entries, source)])
         for name in source:
             pd.testing.assert_series_equal(restored[name], source[name].iloc[[i]].reset_index(drop=True), check_dtype=name != "color")
+
+
+@pytest.mark.parametrize("missing", ["Exclude row", "Keep missing"])
+def test_single_prediction_matches_final_test_with_lags(missing):
+    from ml_lab.artifacts import predict_batch
+    from ml_lab.lag_history import with_known_history
+
+    rng = np.random.default_rng(1)
+    frame = pd.DataFrame({"week": np.repeat(np.arange(40), 3), "sku": np.tile(["A", "B", "C"], 40), "price": rng.uniform(1, 9, 120)})
+    frame["sales"] = frame.groupby("sku").price.shift(1).fillna(5) * 10 + frame.price
+    study = split_study(frame, "sales", "Regression", split_strategy="Sequential", sort_order=[{"column": "week", "ascending": True}])
+    cfg = default_config(study)
+    lag = dict(time="week", match=["sku"], name="price_lag_2", kind="Numeric", periods=2, cumulative=True, steps=[], missing=missing)
+    cfg.update(graph=None, formulas=[], numeric=["week", "price"], categorical=["sku"], feature_rules={
+        "week": dict(missing="Keep missing", steps=[]), "sku": dict(missing="Missing label", steps=["One-hot"]),
+        "price": dict(missing="Keep missing", steps=[], lag=lag)})
+    final = final_fit(study, {**train_search(study, cfg, "Decision tree", {}), "id": "R01"})
+    meta = {"config": cfg, "features": ["week", "price", "sku"]}
+    before = {k: list(v) for k, v in final["pipeline"].named_steps["features"].fitted_["lag_history"].items()}
+    model = with_known_history(final["pipeline"], meta, study["data"])
+    singles = [predict_batch(model, meta, study["data"].loc[[i], meta["features"]])["prediction"].iloc[0] for i in final["test_ids"]]
+    np.testing.assert_allclose(singles, final["predictions"])
+    assert final["pipeline"].named_steps["features"].fitted_["lag_history"] == before
