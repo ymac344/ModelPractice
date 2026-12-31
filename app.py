@@ -29,8 +29,9 @@ from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
 from ml_lab.project_ui import saved_projects, ensure_project, save_project, save_indicator, sidebar_time
 from ml_lab.missing import replace_markers, apply_study_markers
-from ml_lab.eda import (can_group, is_categorical, numeric_predictors, pair_plot, pair_scatter, rank_class_pairs,
+from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
+from ml_lab.pair_plot import can_group, is_categorical, pair_plot
 
 ROOT=Path(__file__).parent
 UPLOAD='Upload CSV or Excel'
