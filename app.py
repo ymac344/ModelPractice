@@ -29,7 +29,7 @@ from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
 from ml_lab.project_ui import saved_projects, ensure_project, save_project, save_indicator, sidebar_time
 from ml_lab.missing import replace_markers, apply_study_markers
-from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
+from ml_lab.eda import (can_group, is_categorical, numeric_predictors, pair_plot, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
 
 ROOT=Path(__file__).parent
@@ -443,14 +443,20 @@ def explore_page():
                 dataframe(averages,width='stretch',key='eda_class_averages')
                 st.caption('Training rows only. Rows are numeric features; columns are target classes. Missing and nonfinite values are excluded separately for each feature. A blank cell means no valid values are available. Categorical features are excluded.')
             else:st.info('Class averages require at least one numeric predictor.')
-        st.subheader('Feature pairs colored by target')
-        if len(predictors)>=2:
+        st.subheader('Compare two variables')
+        columns=list(df.columns)
+        if len(columns)>=2:
             a,b=st.columns(2)
-            x=a.selectbox('X feature',predictors,key='eda_pair_x',help='Choose the predictor shown on the horizontal axis.')
-            y=b.selectbox('Y feature',[c for c in predictors if c!=x],key='eda_pair_y',help='Choose a second predictor for the vertical axis.')
-            fig,dropped=pair_scatter(study,x,y)
+            features=[c for c in columns if c not in (target,study['group'])] or [c for c in columns if c!=target]
+            x=a.selectbox('X variable',columns,index=columns.index(features[0]),key='eda_pair_x',help='Choose the variable shown on the horizontal axis.')
+            others=[c for c in columns if c!=x]
+            y=b.selectbox('Y variable',others,index=others.index(target) if target in others else 0,key='eda_pair_y',help='Choose a second variable for the vertical axis.')
+            groups=[box.checkbox(f'Treat {c} as categories',key=f'eda_pair_{axis}_group_{c}',help='The numbers of this column may be codes, such as a product ID. Check this to get one bar per value.')
+                    if can_group(study,c) else is_categorical(study,c) for box,axis,c in ((a,'x',x),(b,'y',y))]
+            fig,note=pair_plot(study,x,y,*groups)
             plot(fig,width='stretch',key='eda_pair_manual')
-            st.caption(f"Training rows only. Color shows {target}. {dropped} rows omitted because either feature is missing or nonfinite.")
+            st.caption(note)
+        if len(predictors)>=2:
             if study['task']=='Classification':
                 with st.expander('Find pairs with stronger class separation'):
                     st.caption('Ranks all numeric predictor pairs by class-balanced separation of class centers relative to within-class spread, after standardizing both axes. Higher scores indicate stronger separation of centers, not predictive accuracy. Nonlinear separation may be missed. Only training rows are used; the target is excluded.')
@@ -470,17 +476,10 @@ def explore_page():
                             fig,dropped=pair_scatter(study,row['X'],row['Y'])
                             plot(fig,width='stretch',key='eda_pair_suggested')
                             st.caption(f'{dropped} training rows omitted for missing or nonfinite feature values. Pairs can use different rows; review Rows used when comparing scores.')
-        else:
-            st.info('Feature-pair scatter plots need at least two numeric predictors, excluding the target.')
         nums=list(df.select_dtypes(include='number').columns)
         if len(nums)>=2:
             with st.expander('Numeric correlation matrix'):
                 plot(px.imshow(df[nums].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),width='stretch')
-        categories=[c for c in df if df[c].nunique()<=25 and c!=target]
-        if categories:
-            c=st.selectbox('Compare target by category',categories,key='eda_category',help='Choose a grouping column to compare the outcome across categories.')
-            if study['task']=='Regression':plot(px.box(df,x=c,y=target,color_discrete_sequence=[BLUE]),width='stretch')
-            else:dataframe(pd.crosstab(df[c],df[target],normalize='index'),width='stretch')
         st.caption('Association is not causation. A powerful predictor measured after the outcome is leakage, not a useful prediction-time signal.')
     with tabs[3]:
         embedding_panel(study)

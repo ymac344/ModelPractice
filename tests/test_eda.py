@@ -3,7 +3,7 @@ import copy
 import numpy as np
 import pandas as pd
 
-from ml_lab.eda import numeric_predictors, pair_scatter, rank_class_pairs
+from ml_lab.eda import can_group, is_categorical, numeric_predictors, pair_plot, pair_scatter, rank_class_pairs
 from ml_lab.engine import split_study
 
 
@@ -55,6 +55,33 @@ def test_regression_uses_continuous_color():
     assert omitted == 0
     assert fig.data[0].marker.coloraxis == 'coloraxis'
     np.testing.assert_array_equal(fig.data[0].marker.color,data.iloc[study['train']].target)
+
+
+def test_pair_plot_follows_variable_types():
+    rows = 100
+    data = pd.DataFrame({'kind':np.where(np.arange(rows)%4==0,'b','a'),'flag':np.arange(rows)%2==0,
+                         'code':np.arange(rows)%12,'price':np.arange(rows)*.5,'week':[f'2024-01-{1+i%9:02d}' for i in range(rows)],
+                         'sales':np.arange(rows,dtype=float)})
+    study = split_study(data,'sales','Regression')
+    train = study['data'].iloc[study['train']]
+    assert [is_categorical(study,c) for c in data] == [True,True,False,False,True,False]
+    assert [c for c in data if can_group(study,c)] == ['code','sales']
+    fig, _ = pair_plot(study,'kind','sales')
+    expected = train.groupby('kind').sales.mean().sort_values(ascending=False)
+    assert fig.data[0].type == 'bar' and list(fig.data[0].x) == list(expected.index)
+    np.testing.assert_allclose(fig.data[0].y,expected)
+    assert list(fig.data[0].customdata[:,0]) == list(train.kind.value_counts()[expected.index])
+    fig, _ = pair_plot(study,'sales','flag')
+    assert fig.data[0].orientation == 'h' and list(fig.data[0].y) == ['False','True']
+    assert list(pair_plot(study,'week','sales')[0].data[0].x) == sorted(train.week.unique())
+    assert pair_plot(study,'code','sales')[0].data[0].type == 'scatter'
+    fig, _ = pair_plot(study,'code','sales',x_categorical=True)
+    assert list(fig.data[0].x) == [str(i) for i in range(12)]
+    fig, _ = pair_plot(study,'price','code')
+    assert fig.data[0].marker.coloraxis == 'coloraxis'
+    fig, _ = pair_plot(study,'kind','flag')
+    assert fig.data[0].type == 'heatmap'
+    np.testing.assert_allclose(np.sum(fig.data[0].z,axis=0),100)
 
 
 import pytest

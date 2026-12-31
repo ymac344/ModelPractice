@@ -7,7 +7,7 @@ PREFIXES = {
     'project': ('details_name', 'details_description'),
     'split': ('split_',),
     'explore': ('eda_embedding_', 'eda_pca_', 'eda_tsne_', 'eda_umap_', 'missing_editor_', 'missing_scope',
-                'eda_distribution', 'eda_pair_x', 'eda_pair_y', 'eda_suggested_pair', 'eda_category'),
+                'eda_distribution', 'eda_pair_x', 'eda_pair_y', 'eda_suggested_pair'),
     'pipeline': ('cfg_feature_', 'cfg_formula_', 'cfg_lag_', 'cfg_builder_mode', 'cfg_quick_',
                  'cfg_numeric', 'cfg_categorical', 'graph_selected_node', 'graph_action_',
                  'graph_transform_', 'graph_param_', 'graph_copies_', 'graph_merge_', 'graph_rename_'),

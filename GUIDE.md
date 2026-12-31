@@ -136,9 +136,17 @@ Changes clear existing experiments, loaded models, batch results, and cached EDA
 
 ## EDA feature pairs and embeddings
 
-Explore has four tabs: **Summary statistics** (descriptive statistics, data quality, and a training-row preview), **Single variables** (histograms, box plots, and category counts), **Pairs of variables** (target-colored scatter plots, suggested pairs, correlations, and target-by-category comparisons), and **Dimensionality reduction** (PCA, t-SNE, and UMAP).
+Explore has four tabs: **Summary statistics** (descriptive statistics, data quality, and a training-row preview), **Single variables** (histograms, box plots, and category counts), **Pairs of variables** (a plot of any two variables, suggested pairs, and correlations), and **Dimensionality reduction** (PCA, t-SNE, and UMAP).
 
-Under **Explore → Pairs of variables**, choose two numeric predictors to plot. Classification uses one color per class; regression uses a continuous target color scale. **Suggest feature pairs** ranks eligible pairs using class-balanced separation between class centers relative to within-class spread, after standardizing the coordinates. Inspect any of the top five pairs. The score is an exploratory heuristic, not validation accuracy, and may miss nonlinear separation. Missing/nonfinite rows are omitted per pair, with row counts shown.
+Under **Explore → Pairs of variables**, choose any two variables, including the target. The plot follows their types:
+
+- **One categorical, one numerical:** a bar plot with the average of the numerical variable in each category. Point at a bar to see the average and the number of rows. Numbers, dates and true/false categories keep their natural order; other categories are sorted from the highest average to the lowest.
+- **Two numerical:** a scatter plot. Color shows the target, unless the target is on one of the axes.
+- **Two categorical:** a table of colored cells with the percentage of each Y category within each X category.
+
+Text, dates, true/false and 0/1 columns are categorical, and so is the target in classification. For whole-number columns with up to 100 distinct values, such as a product ID, check **Treat as categories** to get one bar per value.
+
+For classification, **Suggest feature pairs** ranks eligible pairs using class-balanced separation between class centers relative to within-class spread, after standardizing the coordinates. Inspect any of the top five pairs. The score is an exploratory heuristic, not validation accuracy, and may miss nonlinear separation. Missing/nonfinite rows are omitted per pair, with row counts shown.
 
 Under **Explore → Dimensionality reduction**, select numeric predictors and one of three methods:
 

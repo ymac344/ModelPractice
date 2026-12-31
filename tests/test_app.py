@@ -215,6 +215,25 @@ def test_builtin_lecture_dataset():
     assert weeks[0].max()<weeks[1].min() and weeks[1].max()<weeks[2].min()
 
 
+def test_eda_pair_controls_follow_variable_types():
+    import json
+    from pathlib import Path
+    import pandas as pd
+    at=uploaded_app(pd.read_csv(Path(__file__).parents[1]/'data'/'eretailer_sales.csv'))
+    at.selectbox(key='split_target').set_value('weekly_sales').run()
+    click(at,'Create study')
+    def kind():return json.loads(next(p for p in at.get('plotly_chart') if 'eda_pair_manual' in p.proto.id).proto.spec)['data'][0]['type']
+    assert (at.selectbox(key='eda_pair_x').value,at.selectbox(key='eda_pair_y').value)==('week','weekly_sales')
+    for x,expected in (('functionality','bar'),('feat_main_page','bar'),('price','scatter'),('sku','scatter')):
+        at.selectbox(key='eda_pair_x').set_value(x).run();healthy(at)
+        assert at.selectbox(key='eda_pair_y').value=='weekly_sales' and kind().startswith(expected)
+    at.checkbox(key='eda_pair_x_group_sku').check().run();healthy(at)
+    assert kind()=='bar'
+    at.selectbox(key='eda_pair_x').set_value('weekly_sales').run();healthy(at)
+    assert at.selectbox(key='eda_pair_y').value!='weekly_sales'
+    assert not any(s.label=='Compare target by category' for s in at.selectbox)
+
+
 def test_eda_colored_pairs_and_suggestions():
     from sklearn.datasets import load_iris
     at=uploaded_app(load_iris(as_frame=True).frame)
@@ -226,16 +245,16 @@ def test_eda_colored_pairs_and_suggestions():
     table=next(d.value for d in at.dataframe if d.value.index.name=='Feature')
     import pandas as pd
     pd.testing.assert_frame_equal(table,expected)
-    x=next(s for s in at.selectbox if s.label=='X feature')
-    y=next(s for s in at.selectbox if s.label=='Y feature')
-    assert 'target' not in x.options
+    x=next(s for s in at.selectbox if s.label=='X variable')
+    y=next(s for s in at.selectbox if s.label=='Y variable')
+    assert y.value=='target'
     assert x.value not in y.options
     click(at,'Suggest feature pairs')
     assert len(at.session_state['eda_pair_ranking'])==6
     suggested=next(s for s in at.selectbox if s.label=='Suggested pair')
     assert len(suggested.options)==5
     suggested.select_index(1).run();healthy(at)
-    next(s for s in at.selectbox if s.label=='X feature').select_index(2).run();healthy(at)
+    next(s for s in at.selectbox if s.label=='X variable').select_index(2).run();healthy(at)
     stage(at,0)
     click(at,'Create study')
     assert 'eda_pair_ranking' not in at.session_state
