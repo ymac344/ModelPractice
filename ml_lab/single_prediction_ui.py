@@ -1,5 +1,7 @@
 """Load one observation into an editable table and score it with the frozen model."""
 
+from html import escape
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -101,6 +103,22 @@ def earlier_values(model, meta, values):
     return ", ".join(f"{plain_text(name)} = {plain_text(display_value(value))}" for name, value in rows.iloc[0, raw.shape[1]:].items())
 
 
+def actual_outcome(source, target, loaded):
+    """The recorded outcome of the loaded row, if the data has one."""
+    if not loaded or target not in source:
+        return None
+    value = source[target].iloc[loaded - 1]
+    return None if pd.isna(value) else plain_label(value)
+
+
+def changed_features(fields, entries, source, loaded):
+    return [
+        name
+        for name, kind, _ in fields
+        if entries[name] != field_value(source[name].iloc[loaded - 1], kind, pd.api.types.is_bool_dtype(source[name]))
+    ]
+
+
 def feature_charts(study, model, cfg, train, fields, entries):
     classification = study["task"] == "Classification"
     st.markdown(
@@ -134,7 +152,8 @@ def feature_charts(study, model, cfg, train, fields, entries):
         current = replace_markers(pd.DataFrame({name: [current]}), cfg.get("missing_rules"))[name].iloc[0]
         with cols[i % len(cols)].container(border=True):
             st.markdown("**" + plain_text(name) + "**")
-            fig, summary = comparison_chart(train[name], current, kind, cached[2], rates=classification)
+            fig, summary = comparison_chart(train[name], current, kind, cached[2], rates=classification,
+                                            line_text=f"{escape(str(name))} = {escape(plain_label(entries[name]))}")
             st.caption(summary)
             if fig is not None:
                 plot(
@@ -238,6 +257,12 @@ def single_prediction(study, model, meta, save):
     result, distribution = st.columns([1, 2])
     with result:
         st.metric("Predicted " + meta["target"], display_value(last["prediction"]))
+        actual = actual_outcome(source, meta["target"], loaded)
+        if actual is not None:
+            st.metric("Actual " + meta["target"], actual, help=f"The value recorded in row {loaded} of the data.")
+            changed = changed_features(fields, entries, source, loaded)
+            if changed:
+                st.caption(f"The actual value belongs to the original row {loaded}. You changed {', '.join(map(plain_text, changed))}, so it is not the outcome of this scenario.")
         if last["probabilities"]:
             dataframe(
                 pd.DataFrame(last["probabilities"].items(), columns=["Class", "Probability"]),

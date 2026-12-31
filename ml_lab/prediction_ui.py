@@ -1,5 +1,7 @@
 """Charts that compare one observation with the training rows."""
 
+from html import escape
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -19,7 +21,7 @@ def input_kind(name, cfg):
     return "Numeric" if name in cfg["numeric"] else "Categorical"
 
 
-def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
+def comparison_chart(series, value, kind, outcomes=None, *, rates=False, line_text=None):
     """Aggregate the training distribution without sending individual rows to the chart."""
     fig = go.Figure()
     marker = None
@@ -97,7 +99,9 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
             fraction = (valid <= point).mean()
             summary = f"{fraction:.3%} of valid training values are at or below this value."
             if point < valid.min() or point > valid.max():
-                summary += " Outside the training range."
+                low, high = (f"{x:%Y-%m-%d}" if dates else display_value(x) for x in (valid.min(), valid.max()))
+                summary += f" Outside the training range ({low} to {high})."
+                line_text = line_text and line_text + "<br>(beyond the edge of the plot)"
             position = point.timestamp() if dates else float(point)
             # Keep the distribution readable even for far-outside observations.
             marker = float(np.clip(position, edges[0], edges[-1]))
@@ -126,7 +130,29 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
             y1=1,
             line=dict(color=GOLD, width=3, dash="dash"),
         )
+        if line_text:
+            add_line_hover(fig, marker, line_text)
     return fig, summary
+
+
+def add_line_hover(fig, x, text):
+    """Shapes have no hover text, so put invisible points along the dashed line in each panel."""
+    panels = {"y": max(fig.data[0].y, default=1)}
+    lower = [v for trace in fig.data if trace.yaxis == "y2" for v in trace.y if pd.notna(v)]
+    if lower:
+        panels["y2"] = (min(lower), max(lower))
+    for axis, span in panels.items():
+        low, high = span if isinstance(span, tuple) else (0, span)
+        fig.add_scatter(
+            x=[x] * 25,
+            y=np.linspace(low, high, 25),
+            yaxis=axis,
+            mode="markers",
+            marker=dict(color=GOLD, size=14, opacity=0),
+            showlegend=False,
+            name="",
+            hovertemplate=text.replace("%{", "% {") + "<extra></extra>",
+        )
 
 
 def add_averages(fig, groups, outcomes, rates):
@@ -198,7 +224,12 @@ def show_target(train, target, current, classification):
         "**Training target distribution**",
         help="Compare the prediction with the outcomes observed in training. The dashed line marks the prediction, clipped to the nearest edge if outside the range.",
     )
-    fig, summary = comparison_chart(train[target], current, "Categorical" if classification else "Numeric")
+    fig, summary = comparison_chart(
+        train[target],
+        current,
+        "Categorical" if classification else "Numeric",
+        line_text=f"Predicted {escape(str(target))} = {escape(display_value(current))}" if current is not None else None,
+    )
     if fig is None:
         st.caption(summary)
         return

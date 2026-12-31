@@ -97,14 +97,17 @@ def test_single_prediction_and_row_loading(task):
         np.testing.assert_allclose(list(single["probabilities"].values()), model.predict_proba(raw)[0])
     assert "predict" in at.session_state["completed_steps"]
     assert len(at.sidebar.radio[0].options) == 8
-    assert len(at.metric) == 1
+    assert [m.label for m in at.metric] == ["Predicted target", "Actual target"]
+    assert at.metric[1].value == str(raw["target"].iloc[0]).removesuffix(".0")
+    assert not any("original row" in c.value for c in at.caption)
     at.number_input(key="pred_one_field_0").set_value(128.0).run()
     assert not at.metric
     assert not at.get("plotly_chart")
     assert any("values changed" in i.value for i in at.info)
     click(at, "Predict observation")
     assert at.session_state["single_result"]["inputs"]["price"] == 128.0
-    assert any("Outside the training range" in c.value for c in at.caption)
+    assert any("Outside the training range (" in c.value for c in at.caption)
+    assert any("original row 7. You changed price," in c.value for c in at.caption)
     click(at, "Load observation")
     assert not at.get("plotly_chart") and at.number_input(key="pred_one_field_0").value == 6.0
     click(at, "Clear inputs")
@@ -112,6 +115,43 @@ def test_single_prediction_and_row_loading(task):
     assert at.number_input(key="pred_one_field_0").value is None
     next(b for b in at.button if b.label == "Predict observation").click().run()
     assert any("excludes this row" in e.value for e in at.error)
+
+
+def test_no_actual_value_without_an_outcome():
+    from ml_lab.single_prediction_ui import actual_outcome
+
+    source = pd.DataFrame({"x": [1, 2], "y": [3.5, np.nan]})
+    assert actual_outcome(source, "y", 1) == "3.5"
+    assert actual_outcome(source, "y", 2) is None
+    assert actual_outcome(source, "y", 0) is None
+    assert actual_outcome(source[["x"]], "y", 1) is None
+
+
+def test_dashed_line_has_hover_text_in_every_panel():
+    outcomes = pd.DataFrame({"Observed": [1.0, 2.0, 3.0], "Predicted": [1.5, 2.0, 2.5]})
+    for values, value, kind in ((pd.Series([1.0, 2.0, 3.0]), 9.0, "Numeric"), (pd.Series(["2025-01-01", "2025-01-08", "2025-01-15"]), "2026-01-01", "Date"), (pd.Series(["a", "b", "b"]), "a", "Categorical")):
+        fig, _ = comparison_chart(values, value, kind, outcomes, line_text=f"f = {value}")
+        traces = [t for t in fig.data if t.hovertemplate and t.hovertemplate.startswith(f"f = {value}")]
+        assert [t.yaxis for t in traces] == ["y", "y2"]
+        assert all(t.x[0] == fig.layout.shapes[0].x0 for t in traces)
+
+
+def test_app_loads_updated_modules():
+    import sys
+
+    kept = {k: v for k, v in sys.modules.items() if k.split(".")[0] == "ml_lab"}
+    package = kept["ml_lab"]
+    versions = package.LOADED
+    try:
+        package.LOADED = {}
+        assert not AppTest.from_file(str(APP), default_timeout=60).run().exception
+        assert sys.modules["ml_lab"] is not package
+        assert sys.modules["ml_lab.search"] is not kept["ml_lab.search"]
+    finally:
+        package.LOADED = versions
+        for name in [m for m in sys.modules if m.split(".")[0] == "ml_lab"]:
+            del sys.modules[name]
+        sys.modules.update(kept)
 
 
 def test_histograms_and_rare_category():

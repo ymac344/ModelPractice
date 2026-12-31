@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import copy
 import io
+import sys
 import warnings
 import uuid
 import numpy as np
@@ -10,6 +11,10 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import ml_lab
+# The hosted app pulls new files without restarting, and Python would keep using the old modules.
+if getattr(ml_lab,'LOADED',None)!=getattr(ml_lab,'file_versions',dict)():
+    for module in [m for m in sys.modules if m.split('.')[0]=='ml_lab']:sys.modules.pop(module,None)
 from ml_lab.visuals import BANNER, STYLES, BLUE, BLUES, GOLD
 from ml_lab.display import dataframe, plot, summary_html, show_generalization
 from sklearn.base import clone
