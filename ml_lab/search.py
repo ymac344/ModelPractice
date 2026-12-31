@@ -82,6 +82,16 @@ def plain_values(value):
     return value
 
 
+def all_scores(model,X,y,task):
+    """Score one candidate on every measure. The selection entry is always higher-is-better."""
+    names=['MAE','RMSE','R²'] if task=='Regression' else ['Accuracy','Balanced accuracy','Macro F1','Log loss','ROC AUC']
+    try:scores=metrics(model,X,y,task)
+    except Exception as error:
+        warnings.warn('A candidate could not be scored: '+str(error));scores={}
+    row={name:scores.get(name,np.nan) for name in names}
+    return {**row,'selection':-row['MAE'] if task=='Regression' else row['Balanced accuracy']}
+
+
 def train_search(study,cfg,name,grid,method='Grid search',n_iter=10,sampling=None,fixed_params=None):
     validate_config(study,cfg)
     study=filtered_study(study,cfg)
@@ -108,33 +118,43 @@ def train_search(study,cfg,name,grid,method='Grid search',n_iter=10,sampling=Non
         splits=[(np.arange(len(train)),np.arange(len(train),len(fit_frame)))]
         folds=1;repeats=1
     if count*len(splits)>1000:raise ValueError('This search would exceed 1,000 fits. Reduce candidates, folds, or repeats.')
-    scoring='neg_mean_absolute_error' if task=='Regression' else 'balanced_accuracy'
+    scoring=lambda model,X,y:all_scores(model,X,y,task)
     pipeline=make_pipeline(cfg,task,name,{},study['seed'])
     pipeline.set_params(**{'model__'+key:value for key,value in fixed_params.items()})
     prefixed={'model__'+key:values for key,values in space.items()}
-    kwargs=dict(estimator=pipeline,scoring=scoring,cv=splits,refit=False,n_jobs=1,error_score=np.nan,return_train_score=False)
+    kwargs=dict(estimator=pipeline,scoring=scoring,cv=splits,refit=False,n_jobs=1,error_score=np.nan,return_train_score=True)
     search=GridSearchCV(param_grid=prefixed,**kwargs) if method=='Grid search' else RandomizedSearchCV(param_distributions=prefixed,n_iter=min(count,int(n_iter)),random_state=study['seed'],**kwargs)
     start=time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
+        # Some measures don't apply to every task, such as ROC AUC with three classes.
+        warnings.filterwarnings('ignore',message='One or more of the')
         search.fit(fit_frame,fit_frame[target])
-        if not np.isfinite(search.best_score_):raise ValueError('No candidate produced a valid evaluation score. Review parameter values and preprocessing.')
-        best_params=plain_values(search.best_params_)
+        results=search.cv_results_;best=int(results['rank_test_selection'].argmin())
+        if not np.isfinite(results['mean_test_selection'][best]):raise ValueError('No candidate produced a valid evaluation score. Review parameter values and preprocessing.')
+        best_params=plain_values(results['params'][best])
         model=clone(pipeline).set_params(**best_params).fit(train,train[target])
     remember_history(model, study)
-    results=search.cv_results_;best=int(search.best_index_);sign=-1 if task=='Regression' else 1
+    sign=-1 if task=='Regression' else 1
     records=[]
     for i,params in enumerate(results['params']):
         records.append({'Parameters':json.dumps({k.removeprefix('model__'):plain_values(v) for k,v in params.items()}),
-                        'Selection score':float(results['mean_test_score'][i]*sign) if np.isfinite(results['mean_test_score'][i]) else None,
-                        'Score SD':float(results['std_test_score'][i]) if np.isfinite(results['std_test_score'][i]) else None,'Rank':int(results['rank_test_score'][i])})
+                        'Selection score':float(results['mean_test_selection'][i]*sign) if np.isfinite(results['mean_test_selection'][i]) else None,
+                        'Score SD':float(results['std_test_selection'][i]) if np.isfinite(results['std_test_selection'][i]) else None,'Rank':int(results['rank_test_selection'][i])})
+    # Every measure for every candidate: validation scores, or means over the cross-validation folds.
+    held_out='CV mean ' if mode=='Cross-validation' else 'Validation '
+    measures=[key.removeprefix('mean_test_') for key in results if key.startswith('mean_test_') and key!='mean_test_selection' and np.isfinite(results[key]).any()]
+    candidate_scores=[{label+m:float(results[f'mean_{part}_{m}'][i]) if np.isfinite(results[f'mean_{part}_{m}'][i]) else None
+                       for label,part in (('CV mean train ' if mode=='Cross-validation' else 'Train ','train'),(held_out,'test')) for m in measures}
+                      for i in range(len(records))]
     validation=metrics(model,study['data'].iloc[study['val']],study['data'].iloc[study['val']][target],task) if len(study['val']) else {}
     return dict(name=name,params={**fixed_params,**{k.removeprefix('model__'):v for k,v in best_params.items()}},
                 model_parameters=model.named_steps['model'].get_params(),config=copy.deepcopy(cfg),pipeline=model,
                 train_metrics=metrics(model,train,train[target],task),val_metrics=validation,
                 fold_sizes=[(len(a),len(b)) for a,b in splits],
-                cv_scores=[float(results[f'split{i}_test_score'][best]*sign) for i in range(len(splits))],
+                cv_scores=[float(results[f'split{i}_test_selection'][best]*sign) for i in range(len(splits))],
                 cv_metric='MAE' if task=='Regression' else 'Balanced accuracy',folds=folds,repeats=repeats,
-                evaluation=mode,search_method=method,search_results=records,search_candidates=count,
+                evaluation=mode,search_method=method,search_results=records,candidate_scores=candidate_scores,
+                cv_metrics={m:candidate_scores[best][held_out+m] for m in measures} if mode=='Cross-validation' else {},search_candidates=count,
                 fixed_parameters=fixed_params,tuning_grid=copy.deepcopy(grid),tuning_sampling=copy.deepcopy(sampling or {}),seconds=time.perf_counter()-start,
                 warnings=sorted(set(str(w.message) for w in caught)),fingerprint=study['fingerprint'])

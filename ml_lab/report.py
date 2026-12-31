@@ -15,6 +15,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 from ml_lab.display import generalization_table
+from ml_lab.comparison import candidate_rows
 from ml_lab.engine import score_table
 
 
@@ -295,8 +296,8 @@ def report(project, state, settings, raw, processed, images, activity, session=N
         )
         sheet(
             "Candidates",
-            "Selection scores and ranks within each model search.",
-            [{"Run": r["id"], **row} for r in runs for row in r.get("search_results", [])],
+            "Every hyperparameter combination that was tried, with its scores and its rank within its model search. Selected marks the one used in the leaderboard.",
+            candidate_rows(runs),
         )
         sheet(
             "Fold scores",

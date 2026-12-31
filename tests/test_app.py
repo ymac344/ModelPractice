@@ -48,7 +48,7 @@ def test_full_regression_workflow_and_lock():
     at.text_input(key='cfg_formula_0_text').set_value('[feature_1]*[feature_2]')
     click(at,'Apply pipeline');click(at,'Continue to model training')
     select_models(at,['Linear / logistic'])
-    click(at,'Train selected models')
+    at.text_input(key='run_label').set_value('Experiment 2');click(at,'Train selected models')
     assert at.session_state['runs'][0]['config']['formulas']==[]
     assert len(at.session_state['runs'])==3
     assert not any(s.label=='Inspect experiment' for s in at.selectbox)
@@ -743,7 +743,7 @@ def test_sidebar_saves_pipeline_draft_and_tracks_review_until_retrained():
     assert len(at.sidebar.radio[0].options)==5
     stage(at,3)
     assert next(b for b in at.button if b.label=='Continue to model inspection').disabled
-    click(at,'Train selected models')
+    at.text_input(key='run_label').set_value('Experiment 2');click(at,'Train selected models')
     assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
 
 

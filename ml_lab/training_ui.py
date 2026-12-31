@@ -11,6 +11,7 @@ from sklearn import __version__ as sklearn_version
 from ml_lab.display import dataframe, plot
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
 from ml_lab.search import parameter_options, parameter_specs, train_search
+from ml_lab.comparison import comparison_panel, include_experiment, name_problem
 from ml_lab.progress import complete, invalidate_from
 
 
@@ -140,11 +141,13 @@ def training_page(study,save_project,go_stage):
             with st.expander('Fixed defaults · '+name):
                 st.json({key:value for key,value in defaults.items() if key not in selected})
             plans.append((name,raw,method,int(iterations),sampling,fixed))
-    label=st.text_input('Experiment label',value='Model comparison',key='run_label',disabled=locked,help='Name this set of runs so you can identify it in the results.')
+    label=st.text_input('Experiment label',value='Model comparison',key='run_label',disabled=locked,help='Name this set of runs so you can identify it in the results. Each experiment needs a different label.')
     note=st.text_area('Hypothesis / what changed?',key='run_note',disabled=locked,help='Record what you changed and how you expect it to affect performance.')
     S.training_controls={key:S[key] for key in S if key.startswith(('run_include_','run_benchmark_','run_tune_','run_values_','run_search_','run_iterations_','run_sampling_','run_nn_')) or key in ('run_label','run_note')}
     if action_with_help('Train selected models','Fit the checked models and compare their scores without using the final test.',type='primary',disabled=locked):
+        problem=name_problem(label,S.runs);label=' '.join(label.split())
         if not plans:st.error('Select at least one model to consider.')
+        elif problem:st.error(problem)
         elif len(S.runs)+len(plans)>30:st.error('A study supports 30 completed model searches. Export your results, then create a new study to train more.')
         else:
             bar=st.progress(0,text='Starting searches…')
@@ -156,7 +159,7 @@ def training_page(study,save_project,go_stage):
                     run.update(id=f'R{len(S.runs)+1:02d}',label=label,note=note)
                     S.pending_edits.pop('train',None)
                     invalidate_from(S,'inspect')
-                    S.runs.append(run);complete(S,'pipeline','train');save_project('Trained '+name+' with '+method)
+                    S.runs.append(run);include_experiment(S,label);complete(S,'pipeline','train');save_project('Trained '+name+' with '+method)
                 except Exception as error:st.error(name+': '+str(error))
                 bar.progress((i+1)/len(plans),text=f'Completed {i+1}/{len(plans)} model searches')
     if not S.runs:return
@@ -165,6 +168,7 @@ def training_page(study,save_project,go_stage):
     st.caption('Selection scores use only the configured validation partition or cross-validation folds. The final test is not used to rank candidates. Training scores are in-sample.')
     dataframe(scores,hide_index=True,width='stretch')
     action_with_help('Download experiment scores','Save the leaderboard as a CSV file.',download=scores.to_csv(index=False).encode(),file_name='experiment_scores.csv',mime='text/csv')
+    comparison_panel(S.runs)
     if action_with_help('Continue to model inspection','Explore a fitted model and its errors before choosing a model for the final test.',type='primary',disabled='train' not in S.completed_steps):go_stage(4)
 
 
