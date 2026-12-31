@@ -21,7 +21,7 @@ def test_limits_are_included_and_missing_values_do_not_match():
     assert within(values, 2, None).tolist() == [False, True, True, False]
     assert within(values, None, 2).tolist() == [True, True, False, False]
     note = filter_note('sku = 30', 4, 9, values, 'Numeric')
-    assert note == 'Filter: sku = 30 · 4 of 9 training rows · lowest value 1, highest value 3'
+    assert note == 'Filter: sku = 30 · 4 of 9 rows · lowest value 1, highest value 3'
 
 
 def test_filters_change_only_their_own_plot():
@@ -40,13 +40,13 @@ def test_filters_change_only_their_own_plot():
     assert [c.value for c in at.caption] == before
     at.multiselect(key=f'pred_one_filter_0_{sku}').set_value(['B']).run()
     assert not at.exception and at.session_state['single_result']['prediction'] == prediction
-    train = state['study']['data'].iloc[state['study']['train']]
+    train = state['final']['reference']
     kept = train[train.sku == 'B'].price
     notes = [c.value for c in at.caption if c.value.startswith('Filter')]
-    assert len(notes) == 1 and f'{len(kept)} of {len(train)} training rows' in notes[0]
+    assert len(notes) == 1 and f'{len(kept)} of {len(train)} rows' in notes[0]
     assert f'lowest value {kept.min():.0f}' in notes[0].replace('\\', '')
     assert f'highest value {kept.max():.0f}' in notes[0].replace('\\', '')
-    assert any('of valid filtered training values' in c.value for c in at.caption)
+    assert any('of the filtered values' in c.value for c in at.caption)
     assert len(at.get('plotly_chart')) == 5
 
     # The filter survives a new prediction.
@@ -62,5 +62,5 @@ def test_filters_change_only_their_own_plot():
     day = list(state['study']['data'].columns).index('day')
     at.text_input(key=f'pred_one_filter_target_{day}_from').set_value('2030-01-01').run()
     assert not at.exception and at.metric
-    assert any('No training rows match' in i.value for i in at.info)
+    assert any('No rows match' in i.value for i in at.info)
     assert len(at.get('plotly_chart')) == 4
