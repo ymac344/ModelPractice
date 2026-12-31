@@ -67,14 +67,17 @@ def test_single_prediction_and_row_loading(task):
     click(at, "Open selected project")
     assert at.sidebar.radio[0].value == "8 · Predict"
     assert [t.label for t in at.tabs] == ["Single observation", "Batch prediction"]
-    assert len(at.get("plotly_chart")) == 5
+    assert not at.get("plotly_chart")
+    assert not any(b.label == "Predict observation" for b in at.button)
     at.number_input(key="pred_one_row").set_value(7)
     click(at, "Load observation")
     assert at.number_input(key="pred_one_field_0").value == 6.0
     assert at.selectbox(key="pred_one_field_1").value == "A"
     assert at.selectbox(key="pred_one_field_2").value == "yes"
     assert at.text_input(key="pred_one_field_3").value == "2025-01-07"
+    assert not at.get("plotly_chart")
     click(at, "Predict observation")
+    assert len(at.get("plotly_chart")) == 5
     single = at.session_state["single_result"]
     assert "target" not in single["inputs"]
     plots = at.session_state["report_plots"]
@@ -97,10 +100,13 @@ def test_single_prediction_and_row_loading(task):
     assert len(at.metric) == 1
     at.number_input(key="pred_one_field_0").set_value(128.0).run()
     assert not at.metric
-    assert any("Predict the observation to mark" in c.value for c in at.caption)
-    assert any("Outside the training range" in c.value for c in at.caption)
+    assert not at.get("plotly_chart")
+    assert any("values changed" in i.value for i in at.info)
     click(at, "Predict observation")
     assert at.session_state["single_result"]["inputs"]["price"] == 128.0
+    assert any("Outside the training range" in c.value for c in at.caption)
+    click(at, "Load observation")
+    assert not at.get("plotly_chart") and at.number_input(key="pred_one_field_0").value == 6.0
     click(at, "Clear inputs")
     assert not at.metric
     assert at.number_input(key="pred_one_field_0").value is None
@@ -147,3 +153,15 @@ def test_class_averages_without_probabilities():
     rates = training_outcomes(model, train, "class", "a")
     assert list(rates["Observed share"]) == [1, 1, 0, 0]
     assert list(rates["Predicted share"]) == list(model.predict(train[["x"]]) == "a")
+
+
+def test_editors_return_the_original_types():
+    from ml_lab.observation_ui import field_value, raw_values
+
+    source = pd.DataFrame({"promo": [True, False], "sku": [30, 31], "count": [2, 3], "price": [1.5, np.nan], "color": ["a", None]})
+    fields = [("promo", "Numeric", ""), ("sku", "Categorical", ""), ("count", "Numeric", ""), ("price", "Numeric", ""), ("color", "Categorical", "")]
+    for i in range(2):
+        entries = {n: field_value(source[n].iloc[i], k, source[n].dtype == bool) for n, k, _ in fields}
+        restored = pd.DataFrame([raw_values(fields, entries, source)])
+        for name in source:
+            pd.testing.assert_series_equal(restored[name], source[name].iloc[[i]].reset_index(drop=True), check_dtype=name != "color")
